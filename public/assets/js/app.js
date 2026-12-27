@@ -2,9 +2,9 @@
 (function (root) {
   'use strict';
   const T = root.TronDe;
-  const { h, icon, button, icon_button, field, choice, alert_box, toast, dialog, confirm_dialog, pick_file, save_file, content_nodes, rich_field, format_bar } = T.ui;
+  const { h, icon, button, icon_button, field, choice, alert_box, toast, dialog, confirm_dialog, pick_file, save_file, content_nodes, blank_nodes, rich_field, format_bar } = T.ui;
   const { new_id, content_text } = T.util;
-  const { is_essay, is_pinned } = T.mixer;
+  const { is_essay, is_fill, is_pinned, kind_of } = T.mixer;
 
   const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
   const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -138,15 +138,15 @@
         h('h1', null, 'Bắt đầu từ bộ câu hỏi'),
         h('p', null, 'Nhập một file câu hỏi có sẵn, hoặc tự soạn ngay tại đây. Dữ liệu chỉ lưu trong trình duyệt này, không gửi đi đâu.'),
         h('div', { class: 'actions' }, import_buttons('primary')), samples,
-        h('p', { class: 'sample-line' }, 'Muốn xem thử trước? ', h('button', { type: 'button', class: 'link', onclick: add_sample_set }, 'Mở bộ 14 câu giáo lý mẫu'), '.'))];
+        h('p', { class: 'sample-line' }, 'Muốn xem thử trước? ', h('button', { type: 'button', class: 'link', onclick: add_sample_set }, 'Mở bộ 16 câu giáo lý mẫu'), '.'))];
     }
     const warned = checks.filter((c) => !c.errors.length && c.warnings.length).length;
     const match = {
       all: () => true, bad: ({ check }) => check.errors.length > 0, warn: ({ check }) => !check.errors.length && check.warnings.length > 0,
-      pinned: ({ q }) => is_pinned(q), essay: ({ q }) => is_essay(q),
+      pinned: ({ q }) => is_pinned(q), fill: ({ q }) => is_fill(q), essay: ({ q }) => is_essay(q),
     };
     const filters = [['all', 'Tất cả', set.questions.length], ['bad', 'Cần sửa', bad], ['warn', 'Nên xem lại', warned],
-      ['pinned', 'Cố định', set.questions.filter(is_pinned).length], ['essay', 'Tự luận', set.questions.filter(is_essay).length]];
+      ['pinned', 'Cố định', set.questions.filter(is_pinned).length], ['fill', 'Điền từ', set.questions.filter(is_fill).length], ['essay', 'Tự luận', set.questions.filter(is_essay).length]];
     if (!filters.some(([id, , n]) => id === state.filter && n)) { state.filter = 'all'; }
     const shown = set.questions.map((q, i) => ({ q, i, check: checks[i] })).filter(match[state.filter]);
     const picker = h('select', { class: 'input', id: 'set_picker', 'aria-label': 'Bộ câu hỏi đang mở', value: set.id, onchange: (e) => { state.set_id = e.target.value; state.filter = 'all'; state.config.counts = {}; render(); } },
@@ -178,8 +178,8 @@
     return h('article', { class: `q${check.errors.length ? ' q--bad' : ''}`, 'aria-label': `Câu ${i + 1}` },
       h('div', { class: 'q__no' }, String(i + 1)),
       h('div', { class: 'q__main' },
-        (is_pinned(q) || is_essay(q)) && h('p', { class: 'q__tags' }, is_essay(q) && h('span', { class: 'badge' }, 'Tự luận'), is_pinned(q) && h('span', { class: 'badge badge--brand' }, q.place ? `Luôn là câu ${q.place} trong đề` : 'Luôn có trong đề')),
-        h('div', { class: 'q__stem' }, q.stem.length ? content_nodes(q.stem, set.images) : h('em', null, 'Chưa có nội dung')),
+        (is_pinned(q) || q.kind) && h('p', { class: 'q__tags' }, is_fill(q) && h('span', { class: 'badge' }, 'Điền từ'), is_essay(q) && h('span', { class: 'badge' }, 'Tự luận'), is_pinned(q) && h('span', { class: 'badge badge--brand' }, q.place ? `Luôn là câu ${q.place} trong đề` : 'Luôn có trong đề')),
+        h('div', { class: 'q__stem' }, q.stem.length ? (is_fill(q) ? blank_nodes : content_nodes)(q.stem, set.images) : h('em', null, 'Chưa có nội dung')),
         q.options.length > 0 && h('ol', { class: 'q__options' }, q.options.map((o, k) => h('li', { class: k === q.correct ? 'is-correct' : null },
           h('span', { class: 'q__letter' }, `${T.LETTERS[k]}.`), h('div', null, o.length ? content_nodes(o, set.images) : h('em', null, 'trống')), k === q.correct && h('span', { class: 'q__tick' }, icon('check'), h('span', { class: 'sr-only' }, 'đáp án đúng'))))),
         is_essay(q) && q.guide.length > 0 && h('div', { class: 'q__guide' }, h('strong', null, 'Gợi ý chấm'), content_nodes(q.guide, set.images)),
@@ -300,7 +300,7 @@
     const text = await dialog({
       title: 'Dán câu hỏi', wide: true,
       body: [field('Nội dung', area, 'Mỗi câu bắt đầu bằng "Câu 1.", đáp án bằng A. B. C. D. Đặt dấu * trước đáp án đúng, hoặc ghi "Đáp án: B" ở dòng dưới.'),
-        h('pre', { class: 'example' }, 'Câu 1. Chúa Giêsu sinh ra tại đâu?\nA. Nadarét\n*B. Bêlem\nC. Giêrusalem\nD. Caphácnaum\n\nCâu 2. [Cố định] Câu này có trong mọi mã đề...\nCâu 3. [Cố định số 5] Câu này luôn là câu số 5...\nCâu 4. [Tự luận, 6 dòng] Em hãy kể tên bảy Bí tích.\nGợi ý: chỉ in ở file đáp án')],
+        h('pre', { class: 'example' }, 'Câu 1. Chúa Giêsu sinh ra tại đâu?\nA. Nadarét\n*B. Bêlem\nC. Giêrusalem\nD. Caphácnaum\n\nCâu 2. [Cố định] Câu này có trong mọi mã đề...\nCâu 3. [Cố định số 5] Câu này luôn là câu số 5...\nCâu 4. [Điền từ] Nhân danh [Cha] và [Con] và [Thánh Thần].\nCâu 5. [Tự luận, 6 dòng] Em hãy kể tên bảy Bí tích.\nGợi ý: chỉ in ở file đáp án')],
       actions: (close) => [button('Huỷ', { onclick: () => close() }), button('Đọc câu hỏi', { kind: 'primary', onclick: () => close(area.value) })],
     });
     if (text && text.trim()) { await guard(() => review_import({ images: {}, ...T.parser.parse_text(text) }, 'Bộ câu hỏi mới')); }
@@ -311,14 +311,15 @@
     const set = current_set();
     const checks = T.parser.check_questions(parsed.questions);
     const bad = checks.filter((c) => c.errors.length).length;
-    const essays = parsed.questions.filter(is_essay).length;
+    const essays = parsed.questions.filter(is_essay).length, fills = parsed.questions.filter(is_fill).length;
+    const sizes = [[parsed.questions.length - essays - fills, 'câu trắc nghiệm có đáp án đúng'], [fills, 'câu điền từ'], [essays, 'câu tự luận']].filter(([n]) => n).map(([n, name]) => `${n} ${name}`).join(', ');
     const name_input = h('input', { class: 'input', value: name, maxlength: '120', 'aria-label': 'Tên bộ mới' });
     const add_to = h('input', { type: 'radio', name: 'import_to', value: 'add', checked: !!set });
     const issues = checks.flatMap((c, i) => [...c.errors.map((m) => [i, m, 'error']), ...c.warnings.map((m) => [i, m, 'warn'])]);
     const target = await dialog({
       title: `Đọc được ${parsed.questions.length} câu`, wide: true,
       body: [
-        bad ? alert_box('warn', `${parsed.questions.length - bad} câu dùng được ngay, ${bad} câu cần sửa. Vẫn nhập được, rồi sửa từng câu trên màn hình.`) : alert_box('ok', essays ? `Tất cả các câu đều dùng được: ${parsed.questions.length - essays} câu trắc nghiệm có đáp án đúng, ${essays} câu tự luận.` : 'Tất cả các câu đều đủ đáp án và có đáp án đúng.'),
+        bad ? alert_box('warn', `${parsed.questions.length - bad} câu dùng được ngay, ${bad} câu cần sửa. Vẫn nhập được, rồi sửa từng câu trên màn hình.`) : alert_box('ok', essays || fills ? `Tất cả các câu đều dùng được: ${sizes}.` : 'Tất cả các câu đều đủ đáp án và có đáp án đúng.'),
         parsed.notes.map((n) => alert_box('info', n)),
         issues.length ? h('ul', { class: 'issues' }, issues.slice(0, 200).map(([i, m, kind]) => h('li', { class: `is-${kind}` }, h('strong', null, `Câu ${i + 1}`), ` ${content_text(parsed.questions[i].stem).replace(/\s+/g, ' ').slice(0, 50)}`, h('br'), m))) : null,
         h('fieldset', { class: 'fieldset' }, h('legend', null, 'Đưa vào đâu?'),
@@ -345,7 +346,7 @@
   async function edit_question(q) {
     const set = current_set() || await create_set('Bộ câu hỏi mới');
     const last = set.questions[set.questions.length - 1];
-    const draft = structuredClone(q || { id: new_id(), section: last ? last.section : '', group: '', stem: [], options: [], correct: -1, keep: 'none', ...(last && is_essay(last) ? { kind: 'essay' } : {}) });
+    const draft = structuredClone(q || { id: new_id(), section: last ? last.section : '', group: '', stem: [], options: [], correct: -1, keep: 'none', ...(last && last.kind ? { kind: last.kind } : {}) });
     const images = { ...set.images };
     let auto_keep = !q; // cau moi: tu dat "giu thu tu" theo noi dung, cho toi khi nguoi dung tu chon
 
@@ -377,7 +378,7 @@
     lead_box.hidden = !draft.group;
     const errors = h('div', { class: 'form-errors', tabindex: '-1' });
 
-    let essay = is_essay(draft);
+    let kind = kind_of(draft);
     const guide = rich_field('Gợi ý chấm', draft.guide || [], images);
     const lines = h('input', { class: 'input input--num', type: 'number', min: '0', max: String(T.MAX_LINES), inputmode: 'numeric', value: String(draft.lines || 0) });
     const choice_box = h('div', { class: 'form' },
@@ -386,11 +387,42 @@
     const essay_box = h('div', { class: 'form' },
       h('div', { class: 'field' }, h('span', { class: 'label' }, 'Gợi ý chấm (không bắt buộc)'), guide, h('p', { class: 'hint' }, 'Chỉ có trong file đáp án, không in ra đề.')),
       field('Số dòng kẻ để làm bài', lines, 'Ghi 0 nếu học viên làm vào giấy riêng.'));
-    const show_kind = () => { choice_box.hidden = essay; essay_box.hidden = !essay; };
+    // Cau dien tu: tu can dien nam trong ngoac vuong ngay trong cau; xem truoc cho thay luc in ra chi con dong cham
+    const fill_preview = h('div', { class: 'fill-preview', role: 'status' });
+    const fill_content = () => T.blank.dots_to_marks(stem.get_content());
+    const draw_preview = () => {
+      if (kind !== 'fill') { return; }
+      const content = fill_content(), count = T.blank.answers_of(content).length;
+      fill_preview.replaceChildren(...(count
+        ? [h('p', { class: 'hint' }, 'In ra đề:'), ...content_nodes(T.blank.printed(content, 16), images), h('p', { class: 'hint' }, `Đáp án: ${T.blank.answer_text(content)}`)]
+        : [h('p', { class: 'hint' }, 'Chưa có chỗ trống nào.')]));
+    };
+    let picked = null; // vung chon gan nhat trong o cau hoi, de nut van dung khi dung ban phim
+    const keep_range = () => { const at = getSelection(); if (at.rangeCount && stem.contains(at.anchorNode) && stem.contains(at.focusNode)) { picked = at.getRangeAt(0).cloneRange(); } };
+    const make_blank = () => {
+      keep_range(); // vung chon hien tai, ke ca khi keo chuot roi nha ra ngoai o
+      stem.focus();
+      const at = getSelection();
+      if (picked && stem.contains(picked.startContainer)) { at.removeAllRanges(); at.addRange(picked); } else { at.selectAllChildren(stem); at.collapseToEnd(); }
+      const text = at.toString();
+      if (/\n/.test(text.trim())) { toast('Chỉ chọn từ trong một dòng.', { kind: 'danger' }); return; }
+      const word = text.replace(/[[\]]/g, '').trim();
+      // Bam dup tren Windows chon ca dau cach phia sau: de dau cach nam ngoai ngoac
+      document.execCommand('insertText', false, word ? `${text.match(/^\s*/)[0]}[${word}]${text.match(/\s*$/)[0]}` : '[]');
+      if (!word) { getSelection().modify('move', 'backward', 'character'); }
+      keep_range();
+      draw_preview();
+    };
+    const fill_box = h('div', { class: 'form' },
+      h('div', { class: 'field' }, h('div', { class: 'actions' }, button('Tạo chỗ trống', { icon: 'edit', small: true, onmousedown: (e) => e.preventDefault(), onclick: make_blank })),
+        h('p', { class: 'hint' }, 'Chọn từ cần giấu trong câu rồi bấm nút, hoặc tự gõ từ đó trong ngoặc vuông: Chúa Giêsu sinh tại [Bêlem].')), fill_preview);
+    stem.addEventListener('input', draw_preview);
+    for (const type of ['keyup', 'mouseup', 'input', 'blur']) { stem.addEventListener(type, keep_range); }
+    const show_kind = () => { choice_box.hidden = kind !== 'choice'; fill_box.hidden = kind !== 'fill'; essay_box.hidden = kind !== 'essay'; draw_preview(); };
     const set_kind = (value) => {
-      essay = value;
-      // Cau moi: dua ve phan cua cac cau tu luan (hoac trac nghiem) da co
-      if (!q) { const same = set.questions.findLast((x) => is_essay(x) === essay); section.value = same ? same.section : ''; }
+      kind = value;
+      // Cau moi: dua ve phan cua cac cau cung loai da co
+      if (!q) { const same = set.questions.findLast((x) => kind_of(x) === kind); section.value = same ? same.section : ''; }
       show_kind();
     };
     show_kind();
@@ -403,7 +435,8 @@
     const read = () => {
       const next = { ...draft, stem: stem.get_content(), section: section.value.replace(/\s+/g, ' ').trim() };
       for (const key of ['kind', 'guide', 'lines', 'pin', 'place']) { delete next[key]; }
-      Object.assign(next, essay ? { kind: 'essay', options: [], correct: -1, keep: 'none', guide: guide.get_content(), lines: Number(lines.value) } : { options: options.map((o) => o.get_content()), correct, keep: keep.value });
+      if (kind === 'fill') { next.stem = fill_content(); }
+      Object.assign(next, kind === 'fill' ? { kind: 'fill', options: [], correct: -1, keep: 'none' } : kind === 'essay' ? { kind: 'essay', options: [], correct: -1, keep: 'none', guide: guide.get_content(), lines: Number(lines.value) } : { options: options.map((o) => o.get_content()), correct, keep: keep.value });
       if (pin.value) { next.pin = true; }
       if (pin.value === 'place') { next.place = Number(place.value); }
       return next;
@@ -412,9 +445,9 @@
     const before = snapshot();
     const body = h('div', { class: 'q-form' },
       draft.review && alert_box('warn', h('strong', null, 'Ghi nhận khi nhập file'), [...draft.review.errors, ...draft.review.warnings].map((m) => h('p', null, `${m.charAt(0).toUpperCase()}${m.slice(1)}.`)), h('p', null, 'Kiểm lại câu này rồi bấm Lưu để xác nhận.')),
-      h('fieldset', { class: 'fieldset fieldset--row' }, h('legend', null, 'Loại câu'), choice('radio', 'Trắc nghiệm', { name: 'kind', checked: !essay, onchange: () => set_kind(false) }), choice('radio', 'Tự luận', { name: 'kind', checked: essay, onchange: () => set_kind(true) })),
+      h('fieldset', { class: 'fieldset fieldset--row' }, h('legend', null, 'Loại câu'), [['choice', 'Trắc nghiệm'], ['fill', 'Điền từ'], ['essay', 'Tự luận']].map(([id, label]) => choice('radio', label, { name: 'kind', checked: kind === id, onchange: () => set_kind(id) }))),
       h('div', { class: 'field' }, h('span', { class: 'label' }, 'Câu hỏi'), stem),
-      choice_box, essay_box,
+      choice_box, fill_box, essay_box,
       h('div', { class: 'two' }, field('Cố định', pin, 'Dùng khi đề chỉ lấy một phần của bộ câu hỏi.'), place_box),
       h('div', { class: 'two' }, field('Phần', section, 'Câu chỉ đảo trong cùng phần. Để trống nếu đề không chia phần.'), field('Dùng chung đoạn dẫn', group)),
       h('datalist', { id: list_id }, section_names(set).filter(Boolean).map((s) => h('option', { value: s }))), lead_box, errors);
@@ -432,7 +465,7 @@
       const next = read();
       delete next.review;
       const problems = T.parser.check_questions([next])[0].errors;
-      if (essay && !(Number.isInteger(next.lines) && next.lines >= 0 && next.lines <= T.MAX_LINES)) { problems.push(`Số dòng kẻ phải là số nguyên từ 0 tới ${T.MAX_LINES}.`); }
+      if (kind === 'essay' && !(Number.isInteger(next.lines) && next.lines >= 0 && next.lines <= T.MAX_LINES)) { problems.push(`Số dòng kẻ phải là số nguyên từ 0 tới ${T.MAX_LINES}.`); }
       if (pin.value === 'place') {
         const other = set.questions.findIndex((x) => x.id !== next.id && x.place === next.place);
         if (!Number.isInteger(next.place) || next.place < 1) { problems.push('Hãy ghi câu này luôn là câu số mấy trong đề.'); }
@@ -613,7 +646,7 @@
         h('fieldset', { class: 'fieldset' }, h('legend', null, 'Số câu trong đề: ', total),
           h('div', { class: 'counts' }, sections.map((s, i) => { const f = field(T.mixer.section_title(s, sections) || (sections.length > 1 ? 'Chưa chia phần' : 'Cả bộ'), count_inputs[i]); f.append(count_notes[i]); return f; })), plan_box, subset_box),
         h('fieldset', { class: 'fieldset' }, h('legend', null, 'Cách trộn'),
-          toggle('shuffle_questions', 'Đảo thứ tự câu hỏi', 'Đảo trong từng phần. Câu chung đoạn dẫn luôn đi liền nhau, câu cố định theo số luôn đứng yên, câu tự luận luôn nằm cuối đề.'),
+          toggle('shuffle_questions', 'Đảo thứ tự câu hỏi', 'Đảo trong từng phần. Câu chung đoạn dẫn luôn đi liền nhau, câu cố định theo số luôn đứng yên, câu điền từ rồi câu tự luận luôn nằm cuối đề.'),
           toggle('shuffle_options', 'Đảo thứ tự đáp án', 'Đáp án đúng được chia đều cho A, B, C, D.')),
         h('fieldset', { class: 'fieldset' }, h('legend', null, 'Chấm bài'), sheet_box),
         h('details', { class: 'more' }, h('summary', null, 'Tuỳ chọn thêm'), h('div', { class: 'form' },

@@ -162,6 +162,10 @@ code { font: 600 14px/1.5 Consolas, "Cascadia Mono", monospace; padding: 2px 6px
 .q__stem { font-weight: 600; }
 .q__tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .q__guide { font-size: 15px; color: var(--text-2); padding-left: 12px; border-left: 3px solid var(--border-strong); }
+.blank { position: relative; padding: 1px 8px; border-bottom: 2px dotted var(--border-strong); border-radius: 6px 6px 0 0; background: var(--chip-bg); color: var(--chip-text); font-weight: 600; }
+.blank--empty { background: var(--warn-bg); color: var(--warn-text); }
+.fill-preview { padding: 12px 16px; border-radius: var(--r-md); background: var(--surface-2); overflow-wrap: anywhere; }
+.fill-preview .hint { margin: 0; }
 .q__options { list-style: none; display: grid; gap: 4px 20px; }
 @media (min-width: 640px) { .q__options { grid-template-columns: 1fr 1fr; } }
 .q__options li { display: flex; gap: 8px; min-width: 0; color: var(--text-2); }

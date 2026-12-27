@@ -35,10 +35,37 @@ Dùng khi đề chỉ lấy một phần của bộ câu hỏi, ví dụ 30 tron
 - Cố định một câu trong nhóm chung đoạn dẫn là cố định cả nhóm.
 - Đáp án A, B, C, D của câu cố định vẫn được đảo.
 
+### Câu điền từ
+
+Đặt từ cần giấu trong ngoặc vuông, ngay trong câu:
+
+```
+PHẦN II. ĐIỀN TỪ
+Câu 21. Chúa Giêsu sinh tại [Bêlem].
+Câu 22. Nhân danh [Cha] và [Con] và [Thánh Thần].
+```
+
+Hoặc để dòng chấm rồi ghi đáp án ở dòng dưới, các từ cách nhau bằng dấu chấm phẩy:
+
+```
+Câu 23. Nhân danh ........ và ........
+Đáp án: Cha; Con
+```
+
+- Khi in, mỗi chỗ trống thành một dòng chấm. Các chỗ trống trong một câu dài bằng nhau, nên độ dài không gợi ý đáp án.
+- Câu nằm trong phần có chữ "Điền từ" thì tự hiểu là câu điền từ. Ở phần khác thì ghi `[Điền từ]` sau số câu.
+- Trên web: mở câu, chọn loại **Điền từ**, bôi đen từ cần giấu rồi bấm **Tạo chỗ trống**. Khung bên dưới cho xem trước câu in ra.
+- Trong Excel: cột **Loại** chọn Điền từ. Ghi từ trong ngoặc vuông ngay ở câu hỏi, hoặc để dòng chấm rồi ghi các từ ở cột **Đáp án đúng**.
+- Có nhiều cách viết đúng thì ghi chung một ngoặc: `[Bêlem / Bethlehem]`.
+- Số từ không khớp số chỗ trống thì công cụ báo câu cần sửa. Chỗ trống chưa có đáp án thì chỉ nhắc, vẫn trộn được.
+- Câu điền từ in sau trắc nghiệm, trước tự luận. Đáp án nằm ở sheet **Dien tu** của file Excel.
+
+Điện thoại không đọc chữ viết tay, nên câu điền từ chấm bằng mắt. Muốn chấm bằng phiếu tô thì viết thành câu trắc nghiệm: để dòng chấm trong câu và thêm các đáp án A, B, C, D.
+
 ### Câu tự luận
 
 ```
-PHẦN II. TỰ LUẬN
+PHẦN III. TỰ LUẬN
 Câu 31 (2 điểm). Em hãy kể tên bảy Bí tích.
 Gợi ý: đủ bảy Bí tích
 Câu 32. [6 dòng] Dụ ngôn người Samari dạy em điều gì?
@@ -47,7 +74,7 @@ Câu 32. [6 dòng] Dụ ngôn người Samari dạy em điều gì?
 - Câu không có đáp án A, B, C nằm trong phần có chữ "Tự luận" được hiểu là câu tự luận. Ở phần khác thì ghi `[Tự luận]` sau số câu.
 - `[6 dòng]` chừa 6 dòng kẻ dưới câu. Các ghi chú gộp được: `[Tự luận, 6 dòng, cố định]`.
 - Dòng `Gợi ý:` hoặc `Đáp án:` là gợi ý chấm, chỉ có trong file Excel đáp án (sheet **Tu luan**), không in ra đề.
-- Câu tự luận luôn in sau các câu trắc nghiệm, đánh số nối tiếp. Rút ngẫu nhiên và cố định được như câu trắc nghiệm.
+- Câu tự luận luôn in cuối đề, đánh số nối tiếp. Rút ngẫu nhiên và cố định được như câu trắc nghiệm.
 - Trong Excel: cột **Loại** chọn Tự luận, thêm cột **Gợi ý chấm** và **Số dòng** nếu cần.
 
 Công thức soạn bằng Equation, hộp văn bản và ảnh dạng EMF không đọc được. Công cụ báo rõ câu nào có, để thay bằng ảnh PNG hoặc JPG.
@@ -68,7 +95,7 @@ Phôi là một file Word `.docx` bình thường, trang trí tuỳ ý. Chỗ c�
 |---|---|
 | `{{Câu hỏi}}` | Bắt buộc, đứng một mình một dòng. Phông và cỡ chữ của dòng này áp cho cả đề |
 | `{{Mã đề}}` | Nên có, đặt được cả ở đầu trang và chân trang |
-| `{{Số câu}}` | Số câu của đề. Tách riêng thì dùng `{{Số câu trắc nghiệm}}` và `{{Số câu tự luận}}` |
+| `{{Số câu}}` | Số câu của đề. Tách riêng thì dùng `{{Số câu trắc nghiệm}}`, `{{Số câu điền từ}}` và `{{Số câu tự luận}}` |
 | `{{Phiếu tô}}` | Phiếu tô tròn để chấm bằng điện thoại, đứng một mình một dòng, chỗ rộng từ 12 cm. Không có ô này thì phiếu in ở trang riêng cuối đề |
 | `{{Phiếu trả lời}}` | Bảng để học viên ghi đáp án trắc nghiệm, đứng một mình một dòng |
 | `{{Bảng đáp án}}` | Đáp án đúng, chỉ dùng cho bản của giáo lý viên, đứng một mình một dòng |
@@ -116,9 +143,9 @@ Trường hợp khác:
 - **Chụp từng phiếu**: dùng khi điện thoại không mở được camera trong trang.
 - **Chọn ảnh có sẵn**: chọn một loạt ảnh đã chụp. Bài rõ được lưu luôn, bài còn nghi ngờ thì hỏi từng bài.
 
-### Điểm tự luận và cách tính
+### Điểm phần viết và cách tính
 
-Đề có câu tự luận thì mặc định trắc nghiệm tối đa 7, tự luận tối đa 3; đổi ở **Cách tính điểm**. Điểm tự luận nhập lúc xem bài hoặc nhập thẳng vào bảng kết quả.
+Đề có câu điền từ hoặc tự luận thì mặc định trắc nghiệm tối đa 7, phần viết tối đa 3; đổi ở **Cách tính điểm**. Điểm phần viết là một số chung cho điền từ và tự luận, nhập lúc xem bài hoặc nhập thẳng vào bảng kết quả.
 
 ### Lưu ảnh bài chấm
 

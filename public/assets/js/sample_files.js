@@ -24,10 +24,18 @@
   ];
 
   const PINNED = 3; // cau minh hoa cach ghi "Cố định"
+  const FILL_SECTION = 'PHẦN III. ĐIỀN TỪ VÀO CHỖ TRỐNG';
+  /** Tu can dien nam trong ngoac vuong. Cau thu hai ghi bang dong cham kem dong "Đáp án:" de minh hoa cach con lai. */
+  const SAMPLE_FILLS = [
+    [FILL_SECTION, 'Chúa Giêsu đã chọn mười hai [Tông đồ] để các ông ở với Người và đi rao giảng.'],
+    [FILL_SECTION, 'Khi làm dấu Thánh Giá, ta đọc: Nhân danh [Cha] và [Con] và [Thánh Thần]'],
+  ];
+  const dotted = (stem) => ({ stem: stem.replace(/\[[^\]]*\]/g, '..........'), answers: [...stem.matchAll(/\[([^\]]*)\]/g)].map((m) => m[1]).join('; ') });
+
   /** [phan, cau hoi, goi y cham, so dong ke] */
   const SAMPLE_ESSAYS = [
-    ['PHẦN III. TỰ LUẬN', 'Em hãy kể tên bảy Bí tích của Hội Thánh.', 'Rửa Tội, Thêm Sức, Thánh Thể, Hòa Giải, Xức Dầu Bệnh Nhân, Truyền Chức Thánh, Hôn Phối.', 4],
-    ['PHẦN III. TỰ LUẬN', 'Dụ ngôn người Samari nhân hậu dạy em điều gì? Hãy nêu một việc em sẽ làm trong tuần này.', 'Yêu thương người gặp khó khăn, không phân biệt quen lạ. Việc làm phải cụ thể.', 6],
+    ['PHẦN IV. TỰ LUẬN', 'Em hãy kể tên bảy Bí tích của Hội Thánh.', 'Rửa Tội, Thêm Sức, Thánh Thể, Hòa Giải, Xức Dầu Bệnh Nhân, Truyền Chức Thánh, Hôn Phối.', 4],
+    ['PHẦN IV. TỰ LUẬN', 'Dụ ngôn người Samari nhân hậu dạy em điều gì? Hãy nêu một việc em sẽ làm trong tuần này.', 'Yêu thương người gặp khó khăn, không phân biệt quen lạ. Việc làm phải cụ thể.', 6],
   ];
 
   const p = (runs, props = '') => `<w:p>${props ? `<w:pPr>${props}</w:pPr>` : ''}${runs}</w:p>`;
@@ -64,6 +72,7 @@
       '# 5. Câu hỏi và đáp án được chèn ảnh PNG/JPG. Chưa đọc được công thức toán và hộp chữ.',
       '# 6. Câu phải có trong mọi mã đề: ghi [Cố định] sau số câu. Muốn luôn là câu số 5 của đề: ghi [Cố định số 5].',
       '# 7. Câu tự luận: đặt trong phần có chữ "Tự luận", hoặc ghi [Tự luận] sau số câu. Ghi [6 dòng] để chừa 6 dòng kẻ. Dòng "Gợi ý: ..." chỉ in ở file đáp án.',
+      '# 8. Câu điền từ: đặt trong phần có chữ "Điền từ", hoặc ghi [Điền từ] sau số câu. Từ cần điền đặt trong ngoặc vuông: Chúa Giêsu sinh tại [Bêlem]. Hoặc để dòng chấm rồi ghi "Đáp án: Cha; Con" ở dòng dưới.',
     ].map((t) => p(r(t, '<w:i/><w:color w:val="5D6B7E"/><w:sz w:val="20"/>')));
     const out = [...guide, p('')];
     let section = '', group = '';
@@ -80,9 +89,16 @@
       if (by_line) { out.push(p(r(`Đáp án: ${answer}`))); }
     });
     out.push(p(r('[Hết nhóm]')));
+    const open_section = (sec) => { if (sec !== section) { section = sec; out.push(p(r(sec, BOLD), '<w:spacing w:before="160" w:after="60"/>')); } };
+    SAMPLE_FILLS.forEach(([sec, stem], i) => {
+      open_section(sec);
+      const plain = dotted(stem);
+      out.push(p(r(`Câu ${SAMPLE.length + i + 1}. `, BOLD) + r(i ? plain.stem : stem), '<w:spacing w:before="80"/>'));
+      if (i) { out.push(p(r(`Đáp án: ${plain.answers}`))); }
+    });
     SAMPLE_ESSAYS.forEach(([sec, stem, guide, lines], i) => {
-      if (sec !== section) { section = sec; out.push(p(r(sec, BOLD), '<w:spacing w:before="160" w:after="60"/>')); }
-      out.push(p(r(`Câu ${SAMPLE.length + i + 1}. `, BOLD) + r(`[Tự luận, ${lines} dòng] ${stem}`), '<w:spacing w:before="80"/>'), p(r(`Gợi ý: ${guide}`)));
+      open_section(sec);
+      out.push(p(r(`Câu ${SAMPLE.length + SAMPLE_FILLS.length + i + 1}. `, BOLD) + r(`[Tự luận, ${lines} dòng] ${stem}`), '<w:spacing w:before="80"/>'), p(r(`Gợi ý: ${guide}`)));
     });
     return make_docx(out.join(''));
   }
@@ -96,22 +112,24 @@
       last_group = grp;
       return [String(i + 1), sec, stem, ...options, ...new Array(5 - options.length).fill(''), answer, grp, lead, i === PINNED ? 'x' : '', 'Trắc nghiệm', '', ''].map(text);
     });
-    SAMPLE_ESSAYS.forEach(([sec, stem, guide, lines], i) => rows.push([String(SAMPLE.length + i + 1), sec, stem, '', '', '', '', '', '', '', '', '', 'Tự luận', guide, String(lines)].map(text)));
+    SAMPLE_FILLS.forEach(([sec, stem], i) => { const plain = dotted(stem); rows.push([String(SAMPLE.length + i + 1), sec, i ? plain.stem : stem, '', '', '', '', '', i ? plain.answers : '', '', '', '', 'Điền từ', '', ''].map(text)); });
+    SAMPLE_ESSAYS.forEach(([sec, stem, guide, lines], i) => rows.push([String(SAMPLE.length + SAMPLE_FILLS.length + i + 1), sec, stem, '', '', '', '', '', '', '', '', '', 'Tự luận', guide, String(lines)].map(text)));
     const guide = [
       [{ value: 'Cách điền', style: 'title' }],
       ...[
-        'Mỗi dòng là một câu. Cột bắt buộc: Câu hỏi, A, B, Đáp án đúng (câu tự luận chỉ cần Câu hỏi và Loại). Ít hơn 5 đáp án thì để trống các cột sau.',
+        'Mỗi dòng là một câu. Cột bắt buộc: Câu hỏi, A, B, Đáp án đúng (câu điền từ, câu tự luận chỉ cần Câu hỏi và Loại). Ít hơn 5 đáp án thì để trống các cột sau.',
         'Cột Đáp án đúng chỉ ghi một chữ cái A, B, C, D hoặc E.',
         'Cột Phần: các câu ghi cùng tên phần sẽ được trộn trong phần đó. Không chia phần thì để trống.',
         'Cột Nhóm: các câu dùng chung một đoạn dẫn ghi cùng một mã, ví dụ N1. Đoạn dẫn chỉ cần ghi ở câu đầu của nhóm.',
         'Cột Cố định: ghi x nếu câu phải có trong mọi mã đề; ghi một số, ví dụ 5, nếu câu phải luôn là câu số 5 của đề. Để trống thì câu được rút và đảo bình thường.',
+        'Câu điền từ: cột Loại chọn Điền từ. Đặt từ cần điền trong ngoặc vuông ngay trong câu, ví dụ: Chúa Giêsu sinh tại [Bêlem]. Hoặc để dòng chấm trong câu rồi ghi các từ ở cột Đáp án đúng, cách nhau bằng dấu chấm phẩy.',
         'Cột Loại: chọn Tự luận cho câu tự luận, các cột A đến E để trống. Cột Gợi ý chấm chỉ in ở file đáp án. Cột Số dòng là số dòng kẻ chừa cho học viên viết.',
         'Các ô đã định dạng Text để Excel không đổi 25/12 thành ngày tháng. Khi dán từ nơi khác, chọn dán giá trị (Paste Values) để giữ định dạng này.',
         'Excel không nhập được ảnh. Câu có ảnh thì dùng file Word hoặc thêm ảnh trên web.',
       ].map((value) => [{ value, style: 'note' }]),
     ];
     return T.xlsx.write_xlsx([
-      { name: 'Cau hoi', rows: [head, ...rows], widths: [6, 22, 48, 22, 22, 22, 22, 22, 12, 9, 48, 9, 13, 48, 9], column_style: 'text', freeze: { row: 1, col: 0 }, lists: [{ range: 'I2:I1000', values: ['A', 'B', 'C', 'D', 'E'] }, { range: 'M2:M1000', values: ['Trắc nghiệm', 'Tự luận'] }] },
+      { name: 'Cau hoi', rows: [head, ...rows], widths: [6, 22, 48, 22, 22, 22, 22, 22, 12, 9, 48, 9, 13, 48, 9], column_style: 'text', freeze: { row: 1, col: 0 }, lists: [{ range: 'I2:I1000', values: ['A', 'B', 'C', 'D', 'E'] }, { range: 'M2:M1000', values: ['Trắc nghiệm', 'Điền từ', 'Tự luận'] }] },
       { name: 'Huong dan', rows: guide, widths: [110] },
     ]);
   }
@@ -138,5 +156,5 @@
 
   const SAMPLE_VALUES = { giao_xu: '', xu_doan: '', ten_ky_thi: '', lop: '', nien_hoc: '', thoi_gian_lam_bai: '', ...T.site.template_values };
 
-  T.samples = { make_docx, sample_questions_docx, sample_questions_xlsx, sample_template_docx, SAMPLE, SAMPLE_ESSAYS, SAMPLE_VALUES };
+  T.samples = { make_docx, sample_questions_docx, sample_questions_xlsx, sample_template_docx, SAMPLE, SAMPLE_FILLS, SAMPLE_ESSAYS, SAMPLE_VALUES };
 })(globalThis);

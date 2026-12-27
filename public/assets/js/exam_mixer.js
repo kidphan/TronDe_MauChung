@@ -4,7 +4,7 @@
  * - Bo sinh so: sfc32, gieo tu chuoi; so nguyen lay bang loai mau (khong lech do chia du).
  * - Dao cau trong tung phan; nhom chung doan dan di lien nhau, giu thu tu ben trong.
  * - Vi tri dap an dung duoc chia deu A/B/C/D; keep = 'last' giu dap an cuoi, 'all' khong dao.
- * - Cau co dinh (pin) luon duoc rut; co them place = N thi luon la cau so N cua de. Cau tu luan luon nam sau moi cau trac nghiem.
+ * - Cau co dinh (pin) luon duoc rut; co them place = N thi luon la cau so N cua de. Thu tu trong de: trac nghiem, dien tu, tu luan.
  * - Moi ma de thu nhieu phuong an, lay phuong an it trung "cung so cau, cung cau, cung chu cai" nhat voi cac ma truoc.
  */
 (function (root) {
@@ -69,21 +69,26 @@
     return `${out.slice(0, 4).join('')}-${out.slice(4).join('')}`;
   }
 
+  /** Loai cau, theo thu tu xep trong de. Chi 'choice' co dap an A, B... va nam trong phieu to. */
+  const KINDS = ['choice', 'fill', 'essay'];
+  const KIND_NAMES = { choice: 'trắc nghiệm', fill: 'điền từ', essay: 'tự luận' };
+  const kind_of = (question) => question.kind || 'choice';
   const is_essay = (question) => question.kind === 'essay';
+  const is_fill = (question) => question.kind === 'fill';
   const is_pinned = (question) => !!question.pin || !!question.place;
   const size_of = (unit) => unit.questions.length;
   const short_text = (question) => { const s = T.util.content_text(question.stem).replace(/\s+/g, ' ').trim(); return s.length > 50 ? `${s.slice(0, 47)}...` : s; };
 
   /**
    * Chia cau theo phan (thu tu xuat hien dau tien), trong phan gom thanh don vi: cau le hoac nhom.
-   * Cau tu luan tach thanh phan rieng, xep sau cac phan trac nghiem. key dung de ghi so cau can lay.
+   * Cau dien tu, cau tu luan tach thanh phan rieng, xep sau cac phan trac nghiem. key dung de ghi so cau can lay.
    */
   function split_sections(questions) {
     const sections = new Map();
     for (const question of questions) {
       const name = question.section || '';
-      const kind = is_essay(question) ? 'essay' : 'choice';
-      const key = kind === 'essay' ? `\u0000tu_luan\u0000${name}` : name;
+      const kind = kind_of(question);
+      const key = kind === 'choice' ? name : `\u0000${kind === 'essay' ? 'tu_luan' : 'dien_tu'}\u0000${name}`;
       if (!sections.has(key)) { sections.set(key, { key, name, kind, total: 0, units: [], by_group: new Map() }); }
       const s = sections.get(key);
       s.total++;
@@ -101,15 +106,15 @@
     const list = [...sections.values()].map(({ key, name, kind, total, units }) => ({
       key, name, kind, total, units, pinned: units.filter((u) => u.questions.some(is_pinned)).reduce((n, u) => n + size_of(u), 0),
     }));
-    return [...list.filter((s) => s.kind === 'choice'), ...list.filter((s) => s.kind === 'essay')];
+    return KINDS.flatMap((kind) => list.filter((s) => s.kind === kind));
   }
 
   /** Ten phan in ra de va hien tren man hinh. */
   function section_title(section, sections) {
-    if (section.kind !== 'essay') { return section.name; }
-    const others = sections.filter((s) => s.kind !== 'essay');
-    if (!section.name) { return others.length ? 'TỰ LUẬN' : ''; }
-    return others.some((s) => s.name === section.name) ? `${section.name} (tự luận)` : section.name;
+    if (section.kind === 'choice') { return section.name; }
+    const others = sections.filter((s) => s.kind !== section.kind), kind_name = KIND_NAMES[section.kind];
+    if (!section.name) { return others.length ? kind_name.toUpperCase() : ''; }
+    return others.some((s) => s.name === section.name) ? `${section.name} (${kind_name})` : section.name;
   }
 
   /** So thu tu trong de cua cau dau don vi, theo cac cau co place; 0 = khong co dinh. */
@@ -138,7 +143,7 @@
         if (!start) { continue; }
         const at = unit.questions.find((question) => question.place);
         if (start < from || start + size_of(unit) > from + want) {
-          throw new T.UserError(`Câu "${short_text(at)}" đang cố định ở số ${at.place}, nhưng ${title ? `phần "${title}"` : s.kind === 'essay' ? 'phần tự luận' : 'phần câu này'} trong đề là từ câu ${from} đến câu ${from + want - 1}${size_of(unit) > 1 ? ` và câu này đi liền nhóm ${size_of(unit)} câu` : ''}.`);
+          throw new T.UserError(`Câu "${short_text(at)}" đang cố định ở số ${at.place}, nhưng ${title ? `phần "${title}"` : s.kind !== 'choice' ? `phần ${KIND_NAMES[s.kind]}` : 'phần câu này'} trong đề là từ câu ${from} đến câu ${from + want - 1}${size_of(unit) > 1 ? ` và câu này đi liền nhóm ${size_of(unit)} câu` : ''}.`);
         }
         for (let n = start; n < start + size_of(unit); n++) {
           if (taken.has(n)) { throw new T.UserError(`Hai câu cùng cố định ở số ${n}: "${short_text(taken.get(n))}" và "${short_text(at)}".`); }
@@ -260,7 +265,7 @@
     const items = sections.flatMap((s) => s.units.flatMap((u) => u.items));
     const used = new Array(T.MAX_OPTIONS).fill(0);
     const free = [];
-    for (const item of items.filter((i) => !is_essay(i.question))) {
+    for (const item of items.filter((i) => kind_of(i.question) === 'choice')) {
       const { options, correct, keep } = item.question;
       const count = options.length;
       const movable = !config.shuffle_options || keep === 'all' ? 0 : keep === 'last' ? count - 1 : count;
@@ -384,7 +389,7 @@
       const ids = new Set();
       const per_section = new Map();
       const section_of = new Map(sections.flatMap((s) => s.units.flatMap((u) => u.questions.map((question) => [question.id, s]))));
-      let essay_seen = false;
+      let last_kind = 0;
       exam.items.forEach(({ question, order, answer }, i) => {
         const original = by_id.get(question.id);
         if (!original) { fail(exam.code, 'có câu lạ'); }
@@ -393,12 +398,13 @@
         const key = section_of.get(question.id).key;
         per_section.set(key, (per_section.get(key) || 0) + 1);
         if (original.place && original.place !== i + 1) { fail(exam.code, `câu cố định số ${original.place} nằm ở số ${i + 1}`); }
-        if (is_essay(original)) {
-          essay_seen = true;
-          if (order.length || answer !== -1) { fail(exam.code, 'câu tự luận có đáp án chọn'); }
+        const kind = kind_of(original), rank = KINDS.indexOf(kind);
+        if (rank < last_kind) { fail(exam.code, `câu ${KIND_NAMES[kind]} nằm sau câu ${KIND_NAMES[KINDS[last_kind]]}`); }
+        last_kind = rank;
+        if (kind !== 'choice') {
+          if (order.length || answer !== -1) { fail(exam.code, `câu ${KIND_NAMES[kind]} có đáp án chọn`); }
           return;
         }
-        if (essay_seen) { fail(exam.code, 'câu trắc nghiệm nằm sau câu tự luận'); }
         const count = original.options.length;
         if (order.length !== count || new Set(order).size !== count || order.some((k) => k < 0 || k >= count)) { fail(exam.code, 'thiếu hoặc lặp đáp án'); }
         if (order[answer] !== original.correct) { fail(exam.code, 'sai đáp án đúng'); }
@@ -417,12 +423,12 @@
   }
 
   const choice_items = (exam) => exam.items.filter((i) => i.answer >= 0);
-  const essay_items = (exam) => exam.items.filter((i) => is_essay(i.question));
 
-  /** "30 câu" hoac "30 câu (28 trắc nghiệm, 2 tự luận)" */
+  /** "30 câu", "2 câu tự luận" hoac "30 câu (26 trắc nghiệm, 2 điền từ, 2 tự luận)" */
   function describe_size(exam) {
-    const a = choice_items(exam).length, b = essay_items(exam).length;
-    return a && b ? `${a + b} câu (${a} trắc nghiệm, ${b} tự luận)` : b ? `${b} câu tự luận` : `${a} câu`;
+    const parts = KINDS.map((kind) => [kind, exam.items.filter((i) => kind_of(i.question) === kind).length]).filter(([, n]) => n);
+    if (parts.length > 1) { return `${exam.items.length} câu (${parts.map(([kind, n]) => `${n} ${KIND_NAMES[kind]}`).join(', ')})`; }
+    return parts[0][0] === 'choice' ? `${parts[0][1]} câu` : `${parts[0][1]} câu ${KIND_NAMES[parts[0][0]]}`;
   }
 
   /** So lan moi chu cai la dap an dung. */
@@ -435,6 +441,6 @@
 
   T.mixer = {
     MAX_CODES, make_random, new_seed, split_sections, section_title, plan_exam, pick_units, normalize_codes, mix_exams, verify_mix,
-    answer_counts, choice_items, essay_items, describe_size, is_essay, is_pinned,
+    answer_counts, choice_items, describe_size, kind_of, is_essay, is_fill, is_pinned,
   };
 })(globalThis);

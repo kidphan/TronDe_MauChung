@@ -16,6 +16,7 @@
   const LETTERS = 'ABCDEFGH';
   const MAX_OPTIONS = LETTERS.length;
   const MAX_LINES = 40; // dong ke toi da cho mot cau tu luan
+  const OBJECT_CHAR = '\uFFFC'; // thay cho anh khi tim vi tri trong chu
   const CONTROL_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
 
   function escape_xml(value) {
@@ -69,6 +70,22 @@
     const run = { text };
     for (const f of FORMATS) { if (format && format[f]) { run[f] = true; } }
     return run;
+  }
+
+  function run_text(run) { return run.text !== undefined ? run.text : OBJECT_CHAR; }
+  function runs_text(runs) { return runs.map(run_text).join(''); }
+
+  /** Cat run theo vi tri ky tu; anh / doi tuong tinh la mot ky tu. */
+  function slice_runs(runs, start, end = Infinity) {
+    const out = [];
+    let pos = 0;
+    for (const r of runs) {
+      const len = run_text(r).length;
+      const a = Math.max(start, pos), b = Math.min(end, pos + len);
+      if (a < b) { out.push(r.text !== undefined ? { ...r, text: r.text.slice(a - pos, b - pos) } : r); }
+      pos += len;
+    }
+    return out;
   }
 
   function same_format(a, b) { return FORMATS.every((f) => !!a[f] === !!b[f]); }
@@ -157,7 +174,7 @@
   T.MAX_LINES = MAX_LINES;
   T.util = {
     escape_xml, strip_diacritics, to_key, to_file_name, new_id, bytes_to_base64, base64_to_bytes, parse_xml,
-    text_run, same_format, merge_runs, clean_runs, clean_content, text_to_content, content_text, content_key, content_has,
+    text_run, runs_text, slice_runs, same_format, merge_runs, clean_runs, clean_content, text_to_content, content_text, content_key, content_has,
     content_all_format, content_without_format, next_tick,
   };
 })(globalThis);

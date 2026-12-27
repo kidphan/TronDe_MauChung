@@ -8,13 +8,13 @@ Mọi việc chạy trong trình duyệt. Không tài khoản, không máy chủ
 
 1. Bấm **Code** → **Download ZIP**, rồi giải nén.
 2. Mở `public/index.html` bằng Chrome hoặc Edge.
-3. Bấm **Mở bộ 14 câu giáo lý mẫu** để thử.
+3. Bấm **Mở bộ 16 câu giáo lý mẫu** để thử.
 
 Muốn chấm bằng điện thoại hoặc chia sẻ cho nhiều người thì đưa thư mục `public` lên mạng, miễn phí.
 
 ## Làm được gì
 
-- Nhập câu hỏi từ Word, Excel, dán văn bản hoặc tự gõ. Có câu tự luận, câu chung đoạn dẫn, ảnh.
+- Nhập câu hỏi từ Word, Excel, dán văn bản hoặc tự gõ. Có câu điền từ, câu tự luận, câu chung đoạn dẫn, ảnh.
 - Rút ngẫu nhiên từ ngân hàng câu hỏi; cố định câu, cố định cả số thứ tự.
 - Tự thiết kế mẫu đề bằng Word.
 - Chấm bằng camera, lưu ảnh bài, tải bảng điểm Excel.

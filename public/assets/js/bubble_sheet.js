@@ -46,10 +46,10 @@
 
   // ---------------------------------------------------------------- Dap an cho trang cham
 
-  /** key = {name, codes: string[], answers: number[][], options, essays, count, tag} */
-  function make_key({ name, codes, answers, options, essays }) {
+  /** key = {name, codes: string[], answers: number[][], options, essays, fills, count, tag}; essays, fills = so cau tu luan, dien tu, cham tay */
+  function make_key({ name, codes, answers, options, essays, fills = 0 }) {
     const tag = crc16(new TextEncoder().encode(`${codes.join('|')}#${answers.map((a) => a.join('')).join('|')}`)) & 511;
-    return { name, codes, answers, options, essays, count: answers[0].length, tag };
+    return { name, codes, answers, options, essays, fills, count: answers[0].length, tag };
   }
 
   /** @returns key, hoac null khi de khong co cau trac nghiem */
@@ -57,10 +57,11 @@
     const by_id = new Map(run.set.questions.map((q) => [q.id, q]));
     const items = run.layout.map((e) => e.sections.flatMap((s) => s.units.flatMap((u) => u.items)));
     const choice = items.map((list) => list.filter((i) => i.answer >= 0));
+    const count_of = (kind) => items[0].filter((i) => T.mixer.kind_of(by_id.get(i.id)) === kind).length;
     if (!choice[0].length) { return null; }
     return make_key({
       name: run.name, codes: run.layout.map((e) => e.code), answers: choice.map((list) => list.map((i) => i.answer)),
-      options: Math.max(...choice.flat().map((i) => by_id.get(i.id).options.length)), essays: items[0].length - choice[0].length,
+      options: Math.max(...choice.flat().map((i) => by_id.get(i.id).options.length)), essays: count_of('essay'), fills: count_of('fill'),
     });
   }
 
@@ -73,10 +74,11 @@
 
   /** Goi dap an thanh chuoi ngan de dat sau dau # cua lien ket: phan nay trinh duyet khong gui len may chu. */
   function pack_key(key) {
-    const out = [1];
+    const out = [key.fills ? 2 : 1]; // ban 2 = them so cau dien tu; de khong co cau dien tu giu nguyen ban 1
     const put_text = (s, max) => { let b = new TextEncoder().encode(s); while (b.length > max) { s = s.slice(0, -1); b = new TextEncoder().encode(s); } out.push(b.length, ...b); };
     put_text(key.name.toWellFormed(), 120);
     out.push(key.count, key.options, Math.min(255, key.essays), key.codes.length);
+    if (key.fills) { out.push(Math.min(255, key.fills)); }
     key.codes.forEach((c) => put_text(c, 60));
     const width = key.options <= 4 ? 2 : 3;
     let hold = 0, size = 0;
@@ -93,11 +95,12 @@
     let bytes;
     try { bytes = [...base64_to_bytes(text.replace(/-/g, '+').replace(/_/g, '/'))]; } catch { fail(); }
     const check = bytes.splice(-2);
-    if (bytes[0] !== 1 || crc16(bytes) !== check[0] * 256 + check[1]) { fail(); }
+    if (![1, 2].includes(bytes[0]) || crc16(bytes) !== check[0] * 256 + check[1]) { fail(); }
     let at = 1;
     const get_text = () => { const n = bytes[at++]; at += n; return new TextDecoder().decode(new Uint8Array(bytes.slice(at - n, at))); };
     const name = get_text();
     const [count, options, essays, exams] = bytes.slice(at, at += 4);
+    const fills = bytes[0] === 2 ? bytes[at++] : 0;
     if (!exams || options < 1 || options > T.MAX_OPTIONS || sheet_problem(count, options)) { fail(); }
     const codes = Array.from({ length: exams }, get_text);
     const width = options <= 4 ? 2 : 3;
@@ -106,8 +109,11 @@
     const next = () => { let v = 0; for (let i = 0; i < width; i++, bit++) { v = v * 2 + ((bytes[bit >>> 3] >>> (7 - (bit & 7))) & 1); } return v; };
     const answers = codes.map(() => Array.from({ length: count }, next));
     if (answers.flat().some((a) => a >= options)) { fail(); }
-    return make_key({ name, codes, answers, options, essays });
+    return make_key({ name, codes, answers, options, essays, fills });
   }
+
+  /** Ten phan cham tay tren trang cham; '' = de chi co trac nghiem. */
+  function written_name(key) { return key.essays && key.fills ? 'Phần viết' : key.essays ? 'Tự luận' : key.fills ? 'Điền từ' : ''; }
 
   // ---------------------------------------------------------------- Ve phieu
 
@@ -346,5 +352,6 @@
   }
   const read_canvas = (canvas, key) => read_sheet(gray_of(canvas), canvas.width, canvas.height, key);
 
-  T.bubble = { WIDTH, PAD, sheet_layout, sheet_problem, make_key, key_of_run, pack_key, unpack_key, draw_sheet, sheet_image, homography, read_sheet, read_canvas };
+  T.bubble = {
+    written_name, WIDTH, PAD, sheet_layout, sheet_problem, make_key, key_of_run, pack_key, unpack_key, draw_sheet, sheet_image, homography, read_sheet, read_canvas };
 })(globalThis);

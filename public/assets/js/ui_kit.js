@@ -158,6 +158,21 @@
 
   function content_nodes(content, images) { return content.map((p) => h('div', null, p.map((r) => run_node(r, images)))); }
 
+  /** Noi dung cau dien tu: cho trong hien thanh o co san dap an ben trong. */
+  function blank_nodes(content, images) {
+    const answers = T.blank.answers_of(content);
+    const nodes = content_nodes(T.blank.map_marks(content, (_, i) => ({ text: `[${i}]` })), images);
+    const walk = (node) => {
+      for (const c of [...node.childNodes]) {
+        if (c.nodeType !== Node.TEXT_NODE) { walk(c); continue; }
+        const parts = c.data.split(/\[(\d+)\]/);
+        if (parts.length > 1) { c.replaceWith(...parts.map((s, i) => (i % 2 ? h('span', { class: `blank${answers[s] ? '' : ' blank--empty'}` }, h('span', { class: 'sr-only' }, 'chỗ trống: '), answers[s] || 'chưa ghi') : s))); }
+      }
+    };
+    nodes.forEach(walk);
+    return nodes;
+  }
+
   /** Doc lai noi dung tu o contenteditable. Chi nhan the dinh dang da biet. */
   function read_editable(node) {
     const paragraphs = [[]];
@@ -251,5 +266,5 @@
     if (!ok) { toast('File cau_hinh.js bị lỗi nên không hiện được tên đơn vị. Kiểm tra lại dấu nháy và dấu phẩy trong file. Công cụ vẫn dùng được bình thường.', { kind: 'danger', time: 15000 }); }
   }
 
-  T.ui = { show_unit_name, h, icon, button, icon_button, field, choice, alert_box, toast, dialog, confirm_dialog, pick_file, pick_files, save_file, content_nodes, rich_field, read_editable, format_bar };
+  T.ui = { show_unit_name, h, icon, button, icon_button, field, choice, alert_box, toast, dialog, confirm_dialog, pick_file, pick_files, save_file, content_nodes, blank_nodes, rich_field, read_editable, format_bar };
 })(globalThis);

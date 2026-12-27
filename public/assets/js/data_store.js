@@ -55,6 +55,7 @@
         if (q.kind === 'essay') {
           Object.assign(out, { kind: 'essay', options: [], correct: -1, keep: 'none', guide: read_content(q.guide || [], images), lines: Number.isInteger(q.lines) ? Math.min(T.MAX_LINES, Math.max(0, q.lines)) : 0 });
         }
+        if (q.kind === 'fill') { Object.assign(out, { kind: 'fill', options: [], correct: -1, keep: 'none' }); }
         if (Number.isInteger(q.place) && q.place > 0) { out.place = q.place; }
         if (q.pin === true || out.place) { out.pin = true; }
         if (q.review) { out.review = { errors: list(q.review.errors), warnings: list(q.review.warnings) }; }

@@ -16,7 +16,7 @@
 
   function new_exam(payload) {
     const key = T.bubble.unpack_key(payload), first = new_class('Lớp 1');
-    return { id: payload, name: key.name, created_at: new Date().toISOString(), settings: { max_choice: key.essays ? 7 : 10, max_essay: key.essays ? 3 : 0, step: 0.1 }, classes: [first], class_id: first.id };
+    return { id: payload, name: key.name, created_at: new Date().toISOString(), settings: { max_choice: T.bubble.written_name(key) ? 7 : 10, max_essay: T.bubble.written_name(key) ? 3 : 0, step: 0.1 }, classes: [first], class_id: first.id };
   }
 
   // ---------------------------------------------------------------- Diem
@@ -24,12 +24,12 @@
   const round_to = (value, step) => Number((Math.round(value / step + 1e-9) * step).toFixed(2));
   const show_number = (value) => String(value).replace('.', ',');
 
-  /** total = null khi de co tu luan ma chua nhap diem tu luan. */
+  /** total = null khi de co phan viet (dien tu, tu luan) ma chua nhap diem phan do. */
   function score_paper(key, settings, paper) {
     const right = paper.marks.filter((m, q) => m !== null && m === key.answers[paper.index][q]).length;
     const choice = round_to(right / key.count * settings.max_choice, settings.step);
     const has_essay = paper.essay !== null && paper.essay !== undefined;
-    return { right, choice, total: key.essays && !has_essay ? null : round_to(choice + (has_essay ? paper.essay : 0), 0.01) };
+    return { right, choice, total: T.bubble.written_name(key) && !has_essay ? null : round_to(choice + (has_essay ? paper.essay : 0), 0.01) };
   }
 
   /** "8,25" -> 8.25; rong -> null; sai -> NaN */
@@ -150,19 +150,19 @@
     const head = (value) => ({ value, style: 'head' }), center = (value) => ({ value, style: 'center' }), text = (value) => ({ value, style: 'text' });
     const by_stt = new Map(papers.map((p) => [p.stt, p]));
     const numbers = [...new Set([...cls.students.flatMap((s, i) => (s ? [i + 1] : [])), ...by_stt.keys()])].sort((a, b) => a - b);
-    const essays = key.essays > 0;
+    const written = T.bubble.written_name(key);
     const rows = numbers.map((stt) => {
       const paper = by_stt.get(stt), name = text(student_name(cls, stt));
-      if (!paper) { return [center(stt), name, center(''), center(''), ...(essays ? [center(''), center('')] : []), center(''), text('Chưa có bài')]; }
+      if (!paper) { return [center(stt), name, center(''), center(''), ...(written ? [center(''), center('')] : []), center(''), text('Chưa có bài')]; }
       const s = score_paper(key, exam.settings, paper);
-      return [center(stt), name, center(key.codes[paper.index]), center(s.right), ...(essays ? [center(s.choice), center(paper.essay === null ? '' : paper.essay)] : []), { value: s.total === null ? '' : s.total, style: 'strong' }, text(s.total === null ? 'Chưa nhập điểm tự luận' : '')];
+      return [center(stt), name, center(key.codes[paper.index]), center(s.right), ...(written ? [center(s.choice), center(paper.essay === null ? '' : paper.essay)] : []), { value: s.total === null ? '' : s.total, style: 'strong' }, text(s.total === null ? `Chưa nhập điểm ${written.toLowerCase()}` : '')];
     });
     const letter = (m) => (m >= 0 ? T.LETTERS[m] : '-');
     const sorted = [...papers].sort((a, b) => a.stt - b.stt);
     return T.xlsx.write_xlsx([
-      { name: 'Bang diem', rows: [['STT', 'Tên thánh, họ và tên', 'Mã đề', `Số câu đúng (trên ${key.count})`, ...(essays ? ['Trắc nghiệm', 'Tự luận'] : []), 'Điểm', 'Ghi chú'].map(head), ...rows], widths: [7, 34, 9, 14, ...(essays ? [13, 11] : []), 10, 26], freeze: { row: 1, col: 0 } },
+      { name: 'Bang diem', rows: [['STT', 'Tên thánh, họ và tên', 'Mã đề', `Số câu đúng (trên ${key.count})`, ...(written ? ['Trắc nghiệm', written] : []), 'Điểm', 'Ghi chú'].map(head), ...rows], widths: [7, 34, 9, 14, ...(written ? [13, 11] : []), 10, 26], freeze: { row: 1, col: 0 } },
       { name: 'Bai lam', rows: [['STT', 'Mã đề', ...Array.from({ length: key.count }, (_, q) => `Câu ${q + 1}`)].map(head), ...sorted.map((p) => [center(p.stt), center(key.codes[p.index]), ...p.marks.map((m, q) => (m === key.answers[p.index][q] ? center(letter(m)) : center(`${letter(m)} (${T.LETTERS[key.answers[p.index][q]]})`)))])], widths: [7, 9, ...Array.from({ length: key.count }, () => 8)], freeze: { row: 1, col: 2 } },
-      { name: 'Thong tin', rows: [[{ value: exam.name, style: 'title' }], ['Lớp', cls.name], ['Số bài đã chấm', papers.length], ['Điểm tối đa trắc nghiệm', exam.settings.max_choice], ...(essays ? [['Điểm tối đa tự luận', exam.settings.max_essay]] : []), ['Làm tròn điểm trắc nghiệm tới', exam.settings.step], ['Xuất lúc', new Date().toLocaleString('vi-VN')], [{ value: 'Sheet "Bai lam": chữ đứng một mình là câu đúng; "B (C)" là chọn B, đáp án đúng là C; dấu - là bỏ trống hoặc không tính.', style: 'note' }]], widths: [44, 40] },
+      { name: 'Thong tin', rows: [[{ value: exam.name, style: 'title' }], ['Lớp', cls.name], ['Số bài đã chấm', papers.length], ['Điểm tối đa trắc nghiệm', exam.settings.max_choice], ...(written ? [[`Điểm tối đa ${written.toLowerCase()}`, exam.settings.max_essay]] : []), ['Làm tròn điểm trắc nghiệm tới', exam.settings.step], ['Xuất lúc', new Date().toLocaleString('vi-VN')], [{ value: 'Sheet "Bai lam": chữ đứng một mình là câu đúng; "B (C)" là chọn B, đáp án đúng là C; dấu - là bỏ trống hoặc không tính.', style: 'note' }]], widths: [44, 40] },
     ]);
   }
 

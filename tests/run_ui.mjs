@@ -1,5 +1,5 @@
 // node tests/run_ui.mjs [ten_phan...]   di het luong nguoi dung tren trinh duyet that, anh chup nam o tests/output
-// Cac phan (soan, co_dinh, tron, cham, camera, hosting, office, sao_luu, man_hinh, cau_hinh) doc lap, chay song song; moi phan mot trinh duyet va thu muc tai ve rieng.
+// Cac phan (soan, co_dinh, dien_tu, tron, cham, camera, hosting, office, sao_luu, man_hinh, cau_hinh) doc lap, chay song song; moi phan mot trinh duyet va thu muc tai ve rieng.
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -72,7 +72,7 @@ async function make_driver(part, args = []) {
     writeFileSync(join(out, name), Buffer.from((await b.send('Page.captureScreenshot', params)).data, 'base64'));
   };
   d.step = async (name) => { await js(`location.hash = ${str(name)}`); await d.until(`document.querySelector('#step_${name}[aria-current]')`, name); await sleep(100); };
-  d.open_sample = async () => { await d.until("document.querySelector('.panel.empty')", 'khoi dong'); await d.press('Mở bộ 14 câu giáo lý mẫu'); await d.questions(14); };
+  d.open_sample = async () => { await d.until("document.querySelector('.panel.empty')", 'khoi dong'); await d.press('Mở bộ 16 câu giáo lý mẫu'); await d.questions(16); };
   /** Doc bang textContent: innerText rong khi bang dang thu gon trong <details>. */
   d.read_key = () => js("[...document.querySelectorAll('.tbl--key tbody tr')].map((r) => [...r.querySelectorAll('td')].map((c) => c.textContent).join('')).join('|')");
   await d.until("document.querySelector('#main h1, #main .panel')", 'khoi dong');
@@ -88,15 +88,15 @@ const PARTS = {
     await press('mẫu Word');
     ok((await downloaded('mau_cau_hoi.docx')).length > 2000, 'tai file mau Word');
     await choose('Nhập từ file Word, Excel', join(downloads, 'mau_cau_hoi.docx'));
-    await until("document.querySelector('dialog h2')?.innerText === 'Đọc được 14 câu'", 'xem truoc file Word');
-    ok(/đều dùng được: 12 câu trắc nghiệm có đáp án đúng, 2 câu tự luận/.test(await text_of('dialog')), 'nhap file Word: xem truoc 14 cau, khong loi');
-    await press('Nhập 14 câu');
-    await questions(14);
+    await until("document.querySelector('dialog h2')?.innerText === 'Đọc được 16 câu'", 'xem truoc file Word');
+    ok(/đều dùng được: 12 câu trắc nghiệm có đáp án đúng, 2 câu điền từ, 2 câu tự luận/.test(await text_of('dialog')), 'nhap file Word: xem truoc 16 cau, khong loi');
+    await press('Nhập 16 câu');
+    await questions(16);
     await shot('ui_2_cau_hoi.png');
     await choose('Nhập từ file Word, Excel', join(downloads, 'mau_cau_hoi.xlsx'));
-    await until("document.querySelector('dialog h2')?.innerText === 'Đọc được 14 câu'", 'xem truoc file Excel');
+    await until("document.querySelector('dialog h2')?.innerText === 'Đọc được 16 câu'", 'xem truoc file Excel');
     await press('Huỷ'); await closed();
-    ok(true, 'nhap file Excel: doc 14 cau, huy thi khong them');
+    ok(true, 'nhap file Excel: doc 16 cau, huy thi khong them');
 
     await press('Dán văn bản');
     await type_into('dialog textarea', 'Câu 1. Quên đánh dấu?\nA. x\nB. y\nCâu 2. Đủ?\n*A. một\nB. hai');
@@ -112,7 +112,7 @@ const PARTS = {
     await press('Xem các câu cần sửa');
     await until("document.querySelector('.q--bad')", 've cau loi');
 
-    await press('Sửa câu 15');
+    await press('Sửa câu 17');
     await press('Lưu câu hỏi');
     ok(/Chưa chọn đáp án đúng/.test(await text_of('dialog .form-errors')), 'luu khi chua chon dap an: bao loi, khong dong');
     await js("document.querySelectorAll('dialog input[name=correct]')[1].click()");
@@ -121,8 +121,8 @@ const PARTS = {
     await press('In nghiêng (Ctrl+I)');
     ok((await text_of('dialog .form-errors')) === '', 'sua xong thi loi cu bien mat');
     await shot('ui_4_sua_cau.png');
-    await press('Lưu câu hỏi'); await closed(); await questions(16);
-    ok(await js("document.querySelectorAll('.q')[14].querySelector('.q__stem i')?.innerText === 'Thánh lễ có mấy phần chính?'"), 'cau da sua, giu chu nghieng');
+    await press('Lưu câu hỏi'); await closed(); await questions(18);
+    ok(await js("document.querySelectorAll('.q')[16].querySelector('.q__stem i')?.innerText === 'Thánh lễ có mấy phần chính?'"), 'cau da sua, giu chu nghieng');
     ok(await js("document.activeElement?.id.startsWith('edit_')"), 'dong hop thoai: con tro ve nut cu');
 
     await press('Sửa câu 1');
@@ -132,9 +132,9 @@ const PARTS = {
     await press('Bỏ thay đổi'); await closed();
     ok(/có mấy Bí tích/.test(await text_of('.q .q__stem')), 'bo thay doi: cau cu con nguyen');
 
-    await press('Xoá câu 16'); await questions(15);
-    await press('Hoàn tác'); await questions(16);
-    await press('Xoá câu 16'); await questions(15);
+    await press('Xoá câu 18'); await questions(17);
+    await press('Hoàn tác'); await questions(18);
+    await press('Xoá câu 18'); await questions(17);
     ok((await js("document.querySelectorAll('.toast').length")) <= 2, 'xoa, hoan tac; toi da hai thong bao cung luc');
 
     await press('Tự nhập câu hỏi');
@@ -145,31 +145,31 @@ const PARTS = {
     ok((await text_of('dialog .rich')) === 'Câu bấm đúp' && (await js("document.querySelectorAll('dialog[open]').length")) === 1, 'bam Esc lien tiep: khong mat ban nhap');
     await js("document.querySelector('dialog input[name=correct]').click()");
     await press('Lưu câu hỏi', 2); await closed(); await sleep(200);
-    ok((await js("document.querySelectorAll('.q').length")) === 16, 'bam dup Luu: chi them mot cau');
+    ok((await js("document.querySelectorAll('.q').length")) === 18, 'bam dup Luu: chi them mot cau');
 
-    await press('Sửa câu 16');
+    await press('Sửa câu 18');
     const other = await b.open_tab(`${page_url}?khac`);
-    for (let i = 0; i < 100 && (await other.evaluate("document.querySelectorAll('.q').length")) !== 16; i++) { await sleep(50); }
+    for (let i = 0; i < 100 && (await other.evaluate("document.querySelectorAll('.q').length")) !== 18; i++) { await sleep(50); }
     await other.evaluate("document.querySelector('[aria-label=\"Xoá câu 1\"]').click()");
     await sleep(400);
     await b.send('Page.bringToFront');
     await type_into('dialog .rich', 'Câu bấm đúp, đã sửa');
     await press('Lưu câu hỏi'); await closed();
-    const both = await js("(async () => { const q = (await TronDe.store.all('sets'))[0].questions; return q.length + '|' + TronDe.util.content_text(q[14].stem); })()");
-    ok(both === '15|Câu bấm đúp, đã sửa', `hai cua so cung sua: giu ca hai thay doi (${both})`);
+    const both = await js("(async () => { const q = (await TronDe.store.all('sets'))[0].questions; return q.length + '|' + TronDe.util.content_text(q[16].stem); })()");
+    ok(both === '17|Câu bấm đúp, đã sửa', `hai cua so cung sua: giu ca hai thay doi (${both})`);
   },
 
   /** Cau co dinh, co dinh theo so, cau tu luan: tu luc danh dau toi file tai ve. */
   async co_dinh({ js, ok, until, text_of, questions, closed, press, type_into, downloaded, shot, step, open_sample }) {
     await open_sample();
     const tags = () => js("[...document.querySelectorAll('.q')].flatMap((n) => [...n.querySelectorAll('.badge')].map((x) => n.querySelector('.q__no').textContent + ':' + x.textContent)).join('|')");
-    ok((await tags()) === '4:Luôn có trong đề|13:Tự luận|14:Tự luận', `nhan cau co dinh va tu luan tu file mau (${await tags()})`);
+    ok((await tags()) === '4:Luôn có trong đề|13:Điền từ|14:Điền từ|15:Tự luận|16:Tự luận', `nhan cau co dinh, dien tu va tu luan tu file mau (${await tags()})`);
     await press('Cố định câu 2');
     ok(/2:Luôn có trong đề/.test(await tags()) && await js("document.activeElement?.id.startsWith('pin_')"), 'bam nut ghim: co dinh ngay, con tro o lai nut');
     await js("document.querySelector('#filter_pinned').click()");
     await questions(2);
     await press('Bỏ cố định câu 2'); await questions(1);
-    await js("document.querySelector('#filter_all').click()"); await questions(14);
+    await js("document.querySelector('#filter_all').click()"); await questions(16);
     ok(true, 'loc cau co dinh, bo co dinh');
 
     const pin_to = async (label, number) => {
@@ -190,34 +190,76 @@ const PARTS = {
     await press('Huỷ'); await press('Bỏ thay đổi'); await closed();
 
     await press('Tự nhập câu hỏi');
-    ok(await js("document.querySelectorAll('dialog input[name=kind]')[1].checked && !document.querySelector('dialog .opt').checkVisibility()"), 'them cau sau cau tu luan: san loai Tu luan, an o dap an');
+    ok(await js("document.querySelectorAll('dialog input[name=kind]')[2].checked && !document.querySelector('dialog .opt').checkVisibility()"), 'them cau sau cau tu luan: san loai Tu luan, an o dap an');
     await type_into('dialog .rich', 'Em hãy viết một lời nguyện ngắn.');
     await shot('ui_13_cau_tu_luan.png');
-    await press('Lưu câu hỏi'); await closed(); await questions(15);
+    await press('Lưu câu hỏi'); await closed(); await questions(17);
     await press('Bỏ cố định câu 5');
     await press('Hoàn tác');
     await until("/Luôn là câu 1 trong đề/.test(document.querySelector('.q-list').textContent)", 'hoan tac giu lai so');
     await shot('ui_14_cau_co_dinh.png', true);
 
     await step('tron');
-    ok(/Số câu trong đề: 15 câu/.test(await text_of('#main')), 'man tron dem ca cau tu luan');
+    ok(/Số câu trong đề: 17 câu/.test(await text_of('#main')), 'man tron dem ca cau tu luan');
     await type_into('.counts input', '1', 0);
     ok(/có 2 câu cố định nhưng đề chỉ lấy 1 câu/.test(await text_of('.plan')), 'lay it hon so cau co dinh: bao ngay khi go');
     await type_into('.counts input', '4', 0);
     ok((await text_of('.plan')) === '' && /trong 7 câu: 2 cố định, 2 rút ngẫu nhiên/.test(await text_of('.counts')), 'ghi ro bao nhieu cau co dinh, bao nhieu cau rut');
-    await type_into('.counts input', '2', 2);
+    await type_into('.counts input', '2', 3);
     await shot('ui_15_tron_rut.png', true);
     await press('Trộn đề');
     await until("document.querySelector('#result')", 'ket qua');
-    ok(/4 mã đề, mỗi đề 11 câu \(9 trắc nghiệm, 2 tự luận\)/.test(await text_of('#result h2')), 'tron 11 cau');
+    ok(/4 mã đề, mỗi đề 13 câu \(9 trắc nghiệm, 2 điền từ, 2 tự luận\)/.test(await text_of('#result h2')), 'tron 13 cau');
     await press('Tải tất cả (.zip)');
     const seed = await text_of('#result code');
     const zip = await downloaded(`Kiem_tra_Giao_ly_hoc_ky_I_${seed}.zip`);
     const exams = JSON.parse(await js(`(async () => { const zip = TronDe.zip.read_zip(TronDe.util.base64_to_bytes('${zip.toString('base64')}')); const out = [];
-      for (const code of [101, 102, 103, 104]) { const q = (await TronDe.exporter.import_questions(new File([await TronDe.zip.read_entry(zip.get('De_' + code + '.docx'))], 'a.docx'))).questions; out.push(q.map((x) => (x.kind === 'essay' ? 'L:' : '') + TronDe.util.content_text(x.stem).split('\\n')[0])); } return JSON.stringify(out); })()`));
-    ok(exams.every((e) => e.length === 11 && /^Ba nhân đức đối thần/.test(e[0])), 'doc lai 4 file Word: cau co dinh luon la Câu 1');
+      for (const code of [101, 102, 103, 104]) { const q = (await TronDe.exporter.import_questions(new File([await TronDe.zip.read_entry(zip.get('De_' + code + '.docx'))], 'a.docx'))).questions; out.push(q.map((x) => ({ essay: 'L:', fill: 'D:' }[x.kind] || '') + TronDe.util.content_text(x.stem).split('\\n')[0])); } return JSON.stringify(out); })()`));
+    ok(exams.every((e) => e.length === 13 && /^Ba nhân đức đối thần/.test(e[0])), 'doc lai 4 file Word: cau co dinh luon la Câu 1');
     ok(exams.every((e) => e.slice(0, 4).some((x) => /^Lễ Chúa Giáng Sinh/.test(x))), 'doc lai 4 file Word: cau luon co trong de deu co');
-    ok(exams.every((e) => e.map((x) => (x.startsWith('L:') ? 'L' : 'T')).join('') === 'TTTTTTTTTLL'), 'doc lai 4 file Word: hai cau tu luan nam cuoi');
+    ok(exams.every((e) => e.map((x) => (/^[LD]:/.test(x) ? x[0] : 'T')).join('') === 'TTTTTTTTTDDLL'), 'doc lai 4 file Word: dien tu roi tu luan nam cuoi');
+  },
+
+  /** Cau dien tu: soan bang nut Tạo chỗ trống, nhin thay dap an tren web nhung khong co trong file de. */
+  async dien_tu({ b, js, ok, until, text_of, questions, closed, press, type_into, downloaded, shot, step, open_sample }) {
+    await open_sample();
+    await js("document.querySelector('#filter_fill').click()"); await questions(2);
+    ok((await js("[...document.querySelectorAll('.blank')].map((n) => n.lastChild.data).join('|')")) === 'Tông đồ|Cha|Con|Thánh Thần', 'danh sach cau: thay tu can dien ngay trong cau');
+    await js("document.querySelector('#filter_all').click()"); await questions(16);
+
+    await press('Tự nhập câu hỏi');
+    await js("document.querySelectorAll('dialog input[name=kind]')[1].click()");
+    ok(await js("!document.querySelector('dialog .opt').checkVisibility() && document.querySelector('.fill-preview').checkVisibility() && document.querySelector('dialog input[list]').value === 'PHẦN III. ĐIỀN TỪ VÀO CHỖ TRỐNG'"), 'chon loai Dien tu: an dap an A B C D, tu dua vao phan dien tu');
+    await type_into('dialog .rich', 'Chúa Giêsu sinh tại Bêlem trong hang đá');
+    await press('Lưu câu hỏi');
+    ok(/Chưa có chỗ trống/.test(await text_of('dialog .form-errors')), 'chua co cho trong thi khong luu');
+    // Bam dup chuot that vao chu "Bêlem"
+    const word = await js("(() => { const t = document.querySelector('dialog .rich').firstChild; const n = t.nodeType === 3 ? t : t.firstChild, i = n.data.indexOf('Bêlem'); const r = document.createRange(); r.setStart(n, i + 1); r.setEnd(n, i + 3); const b = r.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()");
+    for (const clickCount of [1, 2]) { for (const type of ['mousePressed', 'mouseReleased']) { await b.send('Input.dispatchMouseEvent', { type, ...word, button: 'left', clickCount }); } }
+    await press('Tạo chỗ trống');
+    ok((await text_of('dialog .rich')) === 'Chúa Giêsu sinh tại [Bêlem] trong hang đá', `chon tu roi bam nut (${await text_of('dialog .rich')})`);
+    ok(/Chúa Giêsu sinh tại \.{16} trong hang đá/.test(await text_of('.fill-preview')) && /Đáp án: Bêlem/.test(await text_of('.fill-preview')), 'xem truoc: in ra dong cham, ghi ro dap an');
+    await js("(() => { const s = getSelection(); s.selectAllChildren(document.querySelector('dialog .rich')); s.collapseToEnd(); })()");
+    await press('Tạo chỗ trống');
+    await b.send('Input.insertText', { text: 'nghèo khó' });
+    ok((await text_of('dialog .rich')) === 'Chúa Giêsu sinh tại [Bêlem] trong hang đá[nghèo khó]' && /1\. Bêlem; 2\. nghèo khó/.test(await text_of('.fill-preview')), 'khong chon tu nao: chen ngoac trong, con tro nam ben trong');
+    await shot('ui_28_cau_dien_tu.png');
+    await press('Lưu câu hỏi'); await closed(); await questions(17);
+    ok((await js("[...document.querySelectorAll('.q')].pop().querySelector('.badge').textContent")) === 'Điền từ', 'luu cau dien tu');
+    await press('Sửa câu 17');
+    ok((await text_of('dialog .rich')) === 'Chúa Giêsu sinh tại [Bêlem] trong hang đá[nghèo khó]', 'mo lai cau: con nguyen');
+    await press('Huỷ'); await closed();
+    await js("document.querySelector('#filter_fill').click()"); await questions(3);
+    await shot('ui_29_danh_sach_dien_tu.png');
+
+    await step('tron');
+    ok(/PHẦN III. ĐIỀN TỪ VÀO CHỖ TRỐNG/.test(await text_of('.counts')), 'chon duoc so cau dien tu');
+    await press('Trộn đề');
+    await until("document.querySelector('#result')", 'ket qua');
+    await press('Tải đề 101');
+    const file = (await downloaded('De_101.docx')).toString('base64');
+    const paper = await js(`(async () => (await TronDe.docx_reader.read_docx(TronDe.util.base64_to_bytes('${file}'))).paragraphs.map((p) => p.map((r) => r.text || '').join('')).join('\\n'))()`);
+    ok(!/nghèo khó|Tông đồ|\[/.test(paper) && (paper.match(/\.{30,}/g) || []).length === 6, 'file de: 6 dong cham, khong co dap an');
   },
 
   async tron({ b, js, ok, until, text_of, press, type_into, choose, downloaded, downloads, shot, step, open_sample, read_key }) {
@@ -240,7 +282,7 @@ const PARTS = {
     await shot('ui_6_tron.png');
     await press('Trộn đề');
     await until("document.querySelector('#result')", 'ket qua');
-    ok(/4 mã đề, mỗi đề 14 câu \(12 trắc nghiệm, 2 tự luận\)/.test(await text_of('#result h2')), 'tron 4 ma');
+    ok(/4 mã đề, mỗi đề 16 câu \(12 trắc nghiệm, 2 điền từ, 2 tự luận\)/.test(await text_of('#result h2')), 'tron 4 ma');
     const key_screen = await read_key();
     ok(/^[A-D|]{59}$/.test(key_screen), 'bang dap an du 12 cau x 4 ma');
     await js("document.querySelector('#result details').open = true");
@@ -274,7 +316,7 @@ const PARTS = {
     const plain = "((list) => JSON.stringify(list.map((q) => [q.section, TronDe.util.content_text(q.stem), q.options.map((o) => TronDe.util.content_text(o)), q.correct, q.keep, !!q.group, q.kind || '', !!q.pin, q.lines || 0, TronDe.util.content_text(q.guide)])))";
     const expected = await js(`(async () => ${plain}(${sample}))()`);
     const opened = `${plain}((await TronDe.store.all('sets')).find((x) => x.name === document.querySelector('#set_picker').selectedOptions[0].text.replace(/ \\(\\d+ câu\\)$/, '')).questions)`;
-    for (const [file, n] of [['cau_hoi_luu_lai.docx', 14], ['cau_hoi_luu_lai.xlsx', 14], ['cau_hoi_danh_so.docx', 2]]) {
+    for (const [file, n] of [['cau_hoi_luu_lai.docx', 16], ['cau_hoi_luu_lai.xlsx', 16], ['cau_hoi_danh_so.docx', 2]]) {
       await step('cau-hoi');
       await choose('Nhập từ file Word, Excel', join(dir, file));
       await until(`document.querySelector('dialog h2')?.innerText === 'Đọc được ${n} câu'`, `xem truoc ${file}`);
@@ -283,10 +325,10 @@ const PARTS = {
       await press(`Nhập ${n} câu`);
       await until("!document.querySelector('dialog')", 'nhap');
       const got = await js(`(async () => ${opened})()`);
-      if (file.endsWith('.docx') && n === 14) { ok(got === expected, `${file}: noi dung, dap an, phan, doan dan giong het file goc`); }
+      if (file.endsWith('.docx') && n === 16) { ok(got === expected, `${file}: noi dung, dap an, phan, doan dan giong het file goc`); }
       if (n === 2) { ok(got === '[["","Two plus two?",["three","four","five","six"],1,"none",false,"",false,0,""],["","Capital of France?",["Rome","Madrid","Paris","London"],2,"none",false,"",false,0,""]]', `${file}: danh so tu dong va gach chan dap an doc dung`); }
     }
-    await js("(() => { const n = document.querySelector('#set_picker'); n.value = [...n.options].find((o) => /14 câu/.test(o.text)).value; n.dispatchEvent(new Event('change')); })()");
+    await js("(() => { const n = document.querySelector('#set_picker'); n.value = [...n.options].find((o) => /16 câu/.test(o.text)).value; n.dispatchEvent(new Event('change')); })()");
     await step('phoi');
     await choose('Tải phôi của tôi lên', join(dir, 'phoi_luu_lai.docx'));
     await until("document.querySelectorAll('.pick').length === 2", 'them phoi');
@@ -347,7 +389,7 @@ const PARTS = {
     await shot('ui_17_cham_trong.png');
     await b.go(`${grade_url}?1#${link.split('#')[1]}`);
     await until("document.querySelector('#results')", 'nhan dap an');
-    ok((await text_of('#main h1')) === 'Kiểm tra Giáo lý học kỳ I' && /12 câu trắc nghiệm, 2 câu tự luận. Mã đề 101, 102, 103, 104/.test(await text_of('#main')), 'nhan dung ky, so cau, ma de');
+    ok((await text_of('#main h1')) === 'Kiểm tra Giáo lý học kỳ I' && /12 câu trắc nghiệm, 2 câu điền từ, 2 câu tự luận. Mã đề 101, 102, 103, 104/.test(await text_of('#main')), 'nhan dung ky, so cau, ma de');
     ok((await js('location.hash')) === '', 'dap an duoc xoa khoi thanh dia chi');
     await press('Lớp và danh sách tên');
     await type_into('dialog input', 'Ấu Nhi 2');
@@ -372,7 +414,7 @@ const PARTS = {
     ok(/Chưa có bài của 1 em, số: 4/.test(await text_of('#results')), 'nhac em chua co bai');
 
     await type_into('.input--cell', '2,5', 0); await type_into('.input--cell', '9', 1);
-    await until("/Điểm tự luận số 2 phải từ 0 đến 3/.test(document.getElementById('toasts').innerText) || (document.activeElement.blur(), false)", 'diem tu luan qua lon');
+    await until("/Điểm phần viết số 2 phải từ 0 đến 3/.test(document.getElementById('toasts').innerText) || (document.activeElement.blur(), false)", 'diem tu luan qua lon');
     await type_into('.input--cell', '3', 1); await js('document.activeElement.blur()'); await sleep(150);
     ok((await js("[...document.querySelectorAll('.tbl__total')].map((n) => n.innerText).join('|')")) === '9,5|8,3|–', 'tong diem = trac nghiem (toi da 7) + tu luan');
     await shot('ui_19_bang_diem.png', true);
@@ -380,7 +422,7 @@ const PARTS = {
     await press('Tải bảng điểm (.xlsx)');
     const book = JSON.parse(await lab.evaluate(`(async () => JSON.stringify((await TronDe.xlsx.read_xlsx(TronDe.util.base64_to_bytes('${(await downloaded('Bang_diem_Kiem_tra_Giao_ly_hoc_ky_I_Au_Nhi_2.xlsx')).toString('base64')}'))).slice(0, 2).map((s) => s.rows.map((r) => r.cells.map((c) => (c ? c.runs.map((x) => x.text).join('') : ''))))))()`));
     const lines = book[0].slice(1).map((r) => r.join(';'));
-    ok(lines[0] === '1;Maria Nguyễn Thị An;101;12;7;2,5;9,5;' && lines[1] === '2;Giuse Trần Văn Bình;102;9;5,3;3;8,3;' && /^3;.*;103;11;6,4;;;Chưa nhập điểm tự luận$/.test(lines[2]) && /^4;Phêrô Phạm Văn Dũng;.*Chưa có bài$/.test(lines[3]), `bang diem Excel: ${lines.join('|')}`);
+    ok(lines[0] === '1;Maria Nguyễn Thị An;101;12;7;2,5;9,5;' && lines[1] === '2;Giuse Trần Văn Bình;102;9;5,3;3;8,3;' && /^3;.*;103;11;6,4;;;Chưa nhập điểm phần viết$/.test(lines[2]) && /^4;Phêrô Phạm Văn Dũng;.*Chưa có bài$/.test(lines[3]), `bang diem Excel: ${lines.join('|')}`);
     ok(book[1][2][4] === `${'ABCD'[('ABCD'.indexOf(rows[2][1]) + 1) % 4]} (${rows[2][1]})` && book[1][2][10] === `- (${rows[8][1]})`, 'sheet Bai lam: ghi ca dap an sai va dap an dung');
     await press('Tải 3 ảnh bài chấm'); await press('Tải ảnh'); await closed();
     const album = await downloaded('Anh_bai_Kiem_tra_Giao_ly_hoc_ky_I_Au_Nhi_2.zip');
@@ -541,7 +583,7 @@ const PARTS = {
     await until("document.querySelector('.panel.empty')", 'da xoa sach');
     await press('Sao lưu');
     await choose('Khôi phục từ file', join(downloads, name));
-    await questions(14);
+    await questions(16);
     ok(/1 bộ câu hỏi, 0 phôi, 1 đợt trộn; 1 mục đã có sẵn/.test(await text_of('#toasts')), 'khoi phuc tu file sao luu, phoi mau khong bi nhan doi');
 
     // Phoi mau da dien rieng: may chua dien thi nhan thong tin, may da dien khac thi giu ca hai, nhap lan hai thi bo qua

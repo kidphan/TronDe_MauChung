@@ -98,8 +98,8 @@ globalThis.PhotoSimulator = (() => {
     return photo;
   }
 
-  function make_key(random, { count = 40, options = 4, codes = 4, name = 'Kiểm tra Giáo lý học kỳ I', essays = 0 } = {}) {
-    return T.bubble.make_key({ name, options, essays, codes: Array.from({ length: codes }, (_, i) => String(101 + i)), answers: Array.from({ length: codes }, () => Array.from({ length: count }, () => random.int(options))) });
+  function make_key(random, { count = 40, options = 4, codes = 4, name = 'Kiểm tra Giáo lý học kỳ I', essays = 0, fills = 0 } = {}) {
+    return T.bubble.make_key({ name, options, essays, fills, codes: Array.from({ length: codes }, (_, i) => String(101 + i)), answers: Array.from({ length: codes }, () => Array.from({ length: count }, () => random.int(options))) });
   }
 
   /** Chup va doc `n` phieu, dem ket qua. silent = doc sai ma khong bao: phai luon bang 0. */

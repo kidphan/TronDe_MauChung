@@ -9,9 +9,9 @@
   const T = root.TronDe;
   const {
     to_key, new_id, clean_content, text_to_content, content_text, content_key, content_has, content_all_format, content_without_format,
+    runs_text, slice_runs,
   } = T.util;
 
-  const OBJECT_CHAR = '\uFFFC';
   const SECTION_RE = /^\s*PHẦN\s+(?:[IVXLC]+|\d{1,2}|[A-H])(?![\p{L}\p{N}])/iu;
   // Nhom 2: ghi chu giua so cau va dau cham, vi du "Câu 3 (2 điểm) [Cố định]."
   const QUESTION_RE = /^\s*Câu\s*(?:hỏi\s*)?(\d{1,4})\s*((?:(?:\([^)]{0,40}\)|\[[^\]]{0,60}\])\s*)*)(?:[.:)\-–—]\s*|$|(?<=\]\s*))/iu;
@@ -23,7 +23,11 @@
   const GROUP_END_RE = /^\s*\[\s*hết(?:\s+nhóm)?\s*\]\s*$/iu;
   const GUIDE_RE = /^\s*(?:Gợi\s*ý(?:\s*(?:chấm|trả\s*lời|đáp\s*án))?|Hướng\s*dẫn\s*chấm|Đáp\s*án(?:\s*(?:gợi\s*ý|mẫu|tham\s*khảo))?|ĐA)\s*[:.\-–]\s*/iu; // chi dung cho cau tu luan
   const ESSAY_SECTION_RE = /tự\s+luận/iu;
-  const TAG_RE = /^\s*\[\s*((?:cố\s*định|tự\s*luận|\d{1,2}\s*dòng)[^\]]*)\]\s*/iu;
+  const FILL_NAME = 'điền\\s*(?:từ|khuyết|cụm\\s*từ|(?:vào\\s*)?chỗ\\s*trống)';
+  const FILL_SECTION_RE = new RegExp(FILL_NAME, 'iu');
+  const TAG_RE = new RegExp(`^\\s*\\[\\s*((?:cố\\s*định|tự\\s*luận|${FILL_NAME}|\\d{1,2}\\s*dòng)[^\\]]*)\\]\\s*`, 'iu');
+  const FILL_TAG_RE = new RegExp(`^${FILL_NAME}(?: còn thiếu)?(?: vào chỗ trống)?$`, 'iu');
+  const LETTER_RE = /^\s*[A-H]\s*[.)]?\s*$/iu;
   const END_RE = /^[\s\-–—_*.=]*HẾT[\s\-–—_*.=]*$/iu;
 
   const NOT_WORD_BEFORE = '(?<![\\p{L}\\p{N}])';
@@ -37,22 +41,6 @@
     '^(?:các|những|mọi) (?:ý|câu|đáp án|phương án)(?:\\s.*)?\\s(?:trên|đúng|sai)$',
     '^(?:ý|câu|đáp án|phương án) khác$',
   ].join('|'), 'u');
-
-  function run_text(run) { return run.text !== undefined ? run.text : OBJECT_CHAR; }
-  function runs_text(runs) { return runs.map(run_text).join(''); }
-
-  /** Cat run theo vi tri ky tu; anh / doi tuong tinh la mot ky tu. */
-  function slice_runs(runs, start, end = Infinity) {
-    const out = [];
-    let pos = 0;
-    for (const r of runs) {
-      const len = run_text(r).length;
-      const a = Math.max(start, pos), b = Math.min(end, pos + len);
-      if (a < b) { out.push(r.text !== undefined ? { ...r, text: r.text.slice(a - pos, b - pos) } : r); }
-      pos += len;
-    }
-    return out;
-  }
 
   /** Chuan hoa NFC (tung run) va tach dong theo ky tu xuong dong. */
   function to_lines(paragraphs) {
@@ -91,13 +79,14 @@
     return { head, options };
   }
 
-  /** "Cố định", "Cố định số 5", "Tự luận, 6 dòng" -> ghi vao question. @returns {string|null} phan khong hieu */
+  /** "Cố định", "Cố định số 5", "Điền từ", "Tự luận, 6 dòng" -> ghi vao question. @returns {string|null} phan khong hieu */
   function read_tag(text, question) {
     for (const part of text.split(/[,;]/).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean)) {
       let m;
       if ((m = part.match(/^cố định(?:(?: (?:ở|là))?(?: (?:câu|số|câu số|vị trí))?\s*:?\s*(\d{1,3}))?$/iu))) {
         question.pin = true;
         if (m[1] !== undefined) { if (Number(m[1]) < 1) { return part; } question.place = Number(m[1]); }
+      } else if (FILL_TAG_RE.test(part)) { question.kind = 'fill';
       } else if ((m = part.match(/^(tự luận)?\s*(?:(\d{1,2}) dòng)?$/iu)) && m[0]) {
         if (m[1]) { question.kind = 'essay'; }
         if (m[2] !== undefined) { question.lines = Math.min(T.MAX_LINES, Number(m[2])); }
@@ -178,10 +167,18 @@
     let last_number = 0;
     let by_word = false; // cau dang doc bat dau bang chu "Câu" hay chi bang so
 
+    /** Cau dien tu: ghi [Điền từ], nam trong phan "Điền từ", hoac co dong cham dai kem dong "Đáp án:" la chu. Co dap an A, B... thi la trac nghiem. */
+    const is_fill = (q) => {
+      if (q.options.length || q.marks.kind === 'essay') { return false; }
+      if (q.marks.kind === 'fill') { return true; }
+      const text = q.stem.map(runs_text).join('\n'), essay = ESSAY_SECTION_RE.test(q.section);
+      if (FILL_SECTION_RE.test(q.section)) { return !essay || text.search(T.blank.MARK_RE) >= 0 || T.blank.long_dots(text).length > 0; }
+      return !essay && q.answer_line !== null && !!q.answer_line.trim() && !LETTER_RE.test(q.answer_line) && T.blank.long_dots(text).length > 0;
+    };
     /** Cau tu luan: co ghi [Tự luận], hoac nam trong phan "Tự luận" va khong co dap an A, B... */
-    const is_essay = (q) => q.marks.kind === 'essay' || (ESSAY_SECTION_RE.test(q.section) && !q.options.length);
+    const is_essay = (q) => q.marks.kind === 'essay' || (ESSAY_SECTION_RE.test(q.section) && !q.options.length && !is_fill(q));
     const note = (message, level = 'errors') => current.review[level].push(message);
-    const ready = () => !current || current.options.length >= 2 || current.answer_line !== null || is_essay(current);
+    const ready = () => !current || current.options.length >= 2 || current.answer_line !== null || is_essay(current) || is_fill(current);
 
     const add_option = (option, letter) => {
       if (current.options.length >= T.MAX_OPTIONS) { note(`có quá ${T.MAX_OPTIONS} đáp án`); return; }
@@ -200,7 +197,7 @@
       parts.options.forEach((o) => add_option(o, T.LETTERS[current.options.length]));
     };
     const start_question = (runs, number, extras = '') => {
-      current = { section, group, stem: [], options: [], answer_line: null, guide: [], marks: {}, points: '', review: new_review() };
+      current = { section, group, stem: [], options: [], answer_line: null, answer_more: [], guide: [], marks: {}, points: '', review: new_review() };
       raw.push(current);
       by_word = extras !== null;
       for (const [whole, round, square] of (extras || '').matchAll(/\(([^)]*)\)|\[([^\]]*)\]/gu)) {
@@ -244,8 +241,8 @@
       if (!m && ready()) { m = text.match(QUESTION_LOOSE_RE); }
       if (m) { start_question(slice_runs(line, m[0].length), Number(m[1]), m[2]); continue; }
       if (ready() && !(target && !current) && (m = text.match(NUMBER_RE)) && [1, last_number + 1].includes(Number(m[1]))
-        // "1. ..., 2. ..." ben trong cau tu luan la cac y cua cau do
-        && !(current && is_essay(current) && (by_word || Number(m[1]) === 1))) {
+        // "1. ..., 2. ..." ben trong cau tu luan, cau dien tu la cac y cua cau do
+        && !(current && (is_essay(current) || is_fill(current)) && (by_word || Number(m[1]) === 1))) {
         start_question(slice_runs(line, m[0].length), Number(m[1]), null);
         continue;
       }
@@ -257,11 +254,16 @@
         }
         if (current.marks.kind === 'essay' || target === current.guide) { target.push(line); continue; }
       }
+      if (current && target === current.answer_more) {
+        // Duoi "Đáp án:" cua cau dien tu: moi dong mot tu co danh so, hoac ca danh sach xuong dong
+        if (/^\s*\(?\d{1,2}[.):]/.test(text) || (!current.answer_line.trim() && !target.length)) { target.push(text); } else { ignored.push(text); }
+        continue;
+      }
       if (current) {
         if ((m = text.match(ANSWER_RE))) {
           if (current.answer_line !== null) { note('có hai dòng "Đáp án:"'); }
           current.answer_line = m[1];
-          target = null;
+          target = is_fill(current) ? current.answer_more : null;
           continue;
         }
         if ((m = text.match(OPTION_RE))) {
@@ -289,6 +291,11 @@
         return with_review(essay, q.review);
       }
       if (q.marks.lines !== undefined) { q.review.errors.push('số dòng kẻ chỉ dùng cho câu tự luận'); }
+      if (is_fill(q)) {
+        if (q.points && q.stem.length) { q.stem[0] = [{ text: q.points }, ...q.stem[0]]; }
+        const stem = fill_stem(clean_content(strip_marks(q.stem)), [q.answer_line || '', ...q.answer_more].filter((s) => s.trim()).join('\n'), (message, level = 'errors') => q.review[level].push(message));
+        return with_review({ id: new_id(), section: q.section, group: q.group, stem, ...fill_fields(), ...pin_fields(q.marks) }, q.review);
+      }
       const answer = detect_answer(q);
       const stem = clean_content(strip_marks(q.stem));
       let options = q.options.map((o) => clean_content(strip_marks(o.lines)));
@@ -316,6 +323,18 @@
 
   /** Cau tu luan khong co dap an chon; guide = goi y cham, lines = so dong ke chua cho lam bai. */
   function essay_fields(guide, lines) { return { kind: 'essay', options: [], correct: -1, keep: 'none', guide, lines: lines || 0 }; }
+
+  /** Cau dien tu: dap an nam ngay trong stem, dang [từ]. */
+  function fill_fields() { return { kind: 'fill', options: [], correct: -1, keep: 'none' }; }
+
+  function fill_stem(stem, answer_text, note) {
+    const marked = T.blank.dots_to_marks(stem);
+    if (!answer_text || !T.blank.answers_of(marked).length) { return marked; }
+    const { content, error, warning } = T.blank.put_answers(marked, answer_text);
+    if (error) { note(error); }
+    if (warning) { note(warning, 'warnings'); }
+    return content;
+  }
 
   function pin_fields({ pin, place }) { return { ...(pin || place ? { pin: true } : {}), ...(place ? { place } : {}) }; }
 
@@ -392,15 +411,18 @@
         else if (/^(?:x|có|cố định)$/iu.test(pin_text)) { marks.pin = true; }
         else if (pin_text) { add(`cột Cố định ghi "${shorten(pin_text)}", chỉ ghi x hoặc số thứ tự của câu trong đề`); }
         const kind_text = to_key(word(columns.kind));
-        if (kind_text && !['tu_luan', 'trac_nghiem'].includes(kind_text)) { add(`cột Loại ghi "${shorten(word(columns.kind))}", chỉ ghi Trắc nghiệm hoặc Tự luận`); }
-        const essay = kind_text === 'tu_luan' || (!kind_text && !count && ESSAY_SECTION_RE.test(section));
+        const fill_kind = FILL_SECTION_RE.test(word(columns.kind));
+        if (kind_text && !fill_kind && !['tu_luan', 'trac_nghiem'].includes(kind_text)) { add(`cột Loại ghi "${shorten(word(columns.kind))}", chỉ ghi Trắc nghiệm, Điền từ hoặc Tự luận`); }
+        const essay = kind_text === 'tu_luan' || (!kind_text && !count && ESSAY_SECTION_RE.test(section) && !FILL_SECTION_RE.test(section));
+        // Co ghi dap an A, B thi la cau trac nghiem co cho trong, hoc vien van to phieu
+        const fill = !essay && !count && (fill_kind || (!kind_text && (FILL_SECTION_RE.test(section) || (!!answer_text && !LETTER_RE.test(answer_text) && T.blank.long_dots(content_text(stem)).length > 0))));
         const lines_text = word(columns.lines);
         if (lines_text && !/^\d{1,2}$/.test(lines_text)) { add(`cột Số dòng ghi "${shorten(lines_text)}", phải là một số`); }
         if (lines_text && !essay) { add('số dòng kẻ chỉ dùng cho câu tự luận'); }
         if (essay && count) { add('câu tự luận nhưng có ghi đáp án A, B; hãy sửa cột Loại hoặc xoá các ô đáp án'); }
         const m = answer_text.normalize('NFC').match(/^(?:đáp án\s*)?([A-Ha-h])\s*[.)]?$/iu);
         let correct = -1;
-        if (essay) { /* o Dap an dung cua cau tu luan la goi y cham */ }
+        if (essay || fill) { /* cau tu luan: o Dap an dung la goi y cham; cau dien tu: la cac tu can dien */ }
         else if (!answer_text) { add('chưa ghi đáp án đúng'); }
         else if (!m) { add(`đáp án đúng ghi "${shorten(answer_text)}", phải là một chữ cái`); }
         else {
@@ -418,7 +440,7 @@
           else if (lead.length && content_key(lead) !== content_key(groups[group].lead)) { add(`nhóm "${group_name}" có hai đoạn dẫn khác nhau, đang dùng đoạn đầu tiên`, 'warnings'); }
         } else if (content(columns.lead).length) { add('có đoạn dẫn nhưng chưa ghi cột Nhóm, đoạn dẫn bị bỏ qua', 'warnings'); }
         const base = { id: new_id(), section, group, stem };
-        const body = essay ? essay_fields([...content(columns.answer), ...content(columns.guide)], Math.min(T.MAX_LINES, Number(lines_text) || 0)) : { options, correct, keep: detect_keep(options) };
+        const body = essay ? essay_fields([...content(columns.answer), ...content(columns.guide)], Math.min(T.MAX_LINES, Number(lines_text) || 0)) : fill ? { ...fill_fields(), stem: fill_stem(stem, answer_text, add) } : { options, correct, keep: detect_keep(options) };
         questions.push(with_review({ ...base, ...body, ...pin_fields(marks) }, review));
       }
     }
@@ -444,8 +466,14 @@
       if (q.place) {
         if (places.has(q.place)) { errors.push(`Câu ${places.get(q.place) + 1} cũng đang cố định ở số ${q.place} trong đề.`); } else { places.set(q.place, i); }
       }
-      const essay = q.kind === 'essay';
-      if (!essay && q.options.length < 2) { errors.push(q.options.length ? 'Cần ít nhất 2 đáp án.' : 'Cần ít nhất 2 đáp án. Nếu là câu tự luận, hãy mở câu và chọn loại Tự luận.'); }
+      const essay = q.kind === 'essay', choice = !q.kind;
+      if (choice && q.options.length < 2) { errors.push(q.options.length ? 'Cần ít nhất 2 đáp án.' : 'Cần ít nhất 2 đáp án. Nếu không phải câu trắc nghiệm, hãy mở câu và chọn loại Tự luận hoặc Điền từ.'); }
+      if (q.kind === 'fill' && q.stem.length) {
+        const blanks = T.blank.answers_of(q.stem);
+        const missing = blanks.flatMap((a, k) => (a ? [] : [k + 1]));
+        if (!blanks.length) { errors.push('Chưa có chỗ trống. Đặt từ cần điền trong ngoặc vuông, ví dụ [Bêlem].'); }
+        else if (missing.length && !review.errors.length) { warnings.push(blanks.length > 1 ? `Chỗ trống thứ ${missing.join(', ')} chưa ghi đáp án.` : 'Chỗ trống chưa ghi đáp án.'); }
+      }
       if (q.options.length > T.MAX_OPTIONS) { errors.push(`Tối đa ${T.MAX_OPTIONS} đáp án.`); }
       const keys = new Map();
       q.options.forEach((o, k) => {
@@ -453,7 +481,7 @@
         const key = content_key(o);
         if (keys.has(key)) { errors.push(`Đáp án ${T.LETTERS[keys.get(key)]} và ${T.LETTERS[k]} giống nhau.`); } else { keys.set(key, k); }
       });
-      if (!essay && !(q.correct >= 0 && q.correct < q.options.length) && !review.errors.length) { errors.push('Chưa chọn đáp án đúng.'); }
+      if (choice && !(q.correct >= 0 && q.correct < q.options.length) && !review.errors.length) { errors.push('Chưa chọn đáp án đúng.'); }
       for (const c of [q.stem, ...q.options, ...(essay ? [q.guide] : [])]) {
         if (content_has(c, 'unsupported')) {
           const what = c.flat().find((r) => r.unsupported).unsupported;
@@ -465,7 +493,7 @@
       if (q.keep === 'none' && detect_keep(q.options) !== 'none') { warnings.push('Có đáp án nhắc tới đáp án khác, nên chọn giữ thứ tự.'); }
       const key = content_key(q.stem);
       if (key) {
-        const full = essay ? `${key}\u0000tu_luan` : `${key}\u0000${[...keys.keys()].sort().join('\u0000')}`;
+        const full = q.kind ? `${key}\u0000${q.kind}` : `${key}\u0000${[...keys.keys()].sort().join('\u0000')}`;
         if (seen.has(full)) { warnings.push(`Trùng với câu ${seen.get(full) + 1}.`); } else { seen.set(full, i); }
       }
       return { errors, warnings };

@@ -114,7 +114,7 @@
     const class_field = h('div', { class: 'field grow' }, h('label', { for: 'class_picker' }, 'Đang chấm lớp'), picker);
     return [
       h('section', { class: 'panel' },
-        h('div', null, h('h1', { class: 'panel__title' }, exam.name), h('p', { class: 'hint' }, `${key.count} câu trắc nghiệm${key.essays ? `, ${key.essays} câu tự luận` : ''}. Mã đề ${key.codes.join(', ')}.`)),
+        h('div', null, h('h1', { class: 'panel__title' }, exam.name), h('p', { class: 'hint' }, `${key.count} câu trắc nghiệm${key.fills ? `, ${key.fills} câu điền từ` : ''}${key.essays ? `, ${key.essays} câu tự luận` : ''}. Mã đề ${key.codes.join(', ')}.`)),
         h('div', { class: 'inline inline--end' }, class_field, button('Lớp và danh sách tên', { icon: 'edit', onclick: edit_class })),
         h('div', { class: 'actions actions--big' },
           can_stream() ? button('Chấm bằng camera', { icon: 'camera', kind: 'primary', onclick: () => guard(camera_session) }) : null,
@@ -130,6 +130,7 @@
   }
 
   function view_results(exam, key, cls, papers) {
+    const written = T.bubble.written_name(key);
     if (!papers.length) { return h('section', { class: 'panel', id: 'results' }, h('h2', { class: 'panel__title' }, 'Kết quả'), h('p', { class: 'empty-line' }, `${class_title(cls)} chưa có bài nào.`)); }
     const named = cls.students.some(Boolean), done = new Set(papers.map((p) => p.stt));
     const missing = cls.students.flatMap((s, i) => (s && !done.has(i + 1) ? [i + 1] : []));
@@ -137,10 +138,10 @@
     const total_cell = (p) => { const s = B.score_paper(key, exam.settings, p); return s.total === null ? '–' : points(s.total); };
     const row = (p) => {
       const total = h('td', { class: 'num tbl__total' }, total_cell(p)), name = B.student_name(cls, p.stt);
-      const essay = key.essays ? h('input', { class: 'input input--cell', id: `tl_${p.id}`, inputmode: 'decimal', autocomplete: 'off', value: p.essay === null ? '' : points(p.essay), 'aria-label': `Điểm tự luận số ${p.stt}`, onchange: () => guard(async () => {
+      const essay = written ? h('input', { class: 'input input--cell', id: `tl_${p.id}`, inputmode: 'decimal', autocomplete: 'off', value: p.essay === null ? '' : points(p.essay), 'aria-label': `Điểm ${written.toLowerCase()} số ${p.stt}`, onchange: () => guard(async () => {
         const v = B.read_points(essay.value, exam.settings.max_essay);
         essay.setAttribute('aria-invalid', String(Number.isNaN(v)));
-        if (Number.isNaN(v)) { throw new T.UserError(`Điểm tự luận số ${p.stt} phải từ 0 đến ${points(exam.settings.max_essay)}.`); }
+        if (Number.isNaN(v)) { throw new T.UserError(`Điểm ${written.toLowerCase()} số ${p.stt} phải từ 0 đến ${points(exam.settings.max_essay)}.`); }
         p.essay = v;
         await B.db.put('papers', p);
         total.textContent = total_cell(p);
@@ -152,7 +153,7 @@
       h('h2', { class: 'panel__title' }, `${class_title(cls)}: ${papers.length} bài`),
       missing.length ? h('p', { class: 'hint' }, `Chưa có bài của ${missing.length} em, số: ${missing.join(', ')}.`) : null,
       h('div', { class: 'table-wrap' }, h('table', { class: 'tbl tbl--score' },
-        h('thead', null, h('tr', null, head('STT'), named && head('Tên', false), head('Điểm'), key.essays ? head('Tự luận') : null, head('Đúng'), head('Mã đề'), h('td', null))), h('tbody', null, papers.map(row)))),
+        h('thead', null, h('tr', null, head('STT'), named && head('Tên', false), head('Điểm'), written ? head(written) : null, head('Đúng'), head('Mã đề'), h('td', null))), h('tbody', null, papers.map(row)))),
       h('div', { class: 'actions' },
         button('Tải bảng điểm (.xlsx)', { icon: 'download', kind: 'primary', onclick: () => run_task(async () => save_file(`Bang_diem_${B.file_label(exam, cls)}.xlsx`, await B.build_score_sheet(exam, key, cls, papers), XLSX)) }),
         photos ? button(`Tải ${photos} ảnh bài chấm`, { icon: 'image', onclick: () => guard(() => download_photos(exam, key, cls, papers)) }) : null),
@@ -160,6 +161,7 @@
   }
 
   function view_settings(exam, key) {
+    const written = T.bubble.written_name(key);
     const apply = (name, max) => (e) => guard(async () => {
       const v = B.read_points(e.target.value, max), bad = v === null || Number.isNaN(v) || (name === 'max_choice' && v === 0);
       e.target.setAttribute('aria-invalid', String(bad));
@@ -172,7 +174,7 @@
     step.value = String(exam.settings.step);
     const input = (name, max) => h('input', { class: 'input input--num', inputmode: 'decimal', autocomplete: 'off', value: points(exam.settings[name]), onchange: apply(name, max) });
     return h('section', { class: 'panel' }, h('h2', { class: 'panel__title' }, 'Cách tính điểm'),
-      h('div', { class: 'inline' }, field('Trắc nghiệm tối đa', input('max_choice', 100)), key.essays ? field('Tự luận tối đa', input('max_essay', 100)) : null, field('Làm tròn tới', step)),
+      h('div', { class: 'inline' }, field('Trắc nghiệm tối đa', input('max_choice', 100)), written ? field(`${written} tối đa`, input('max_essay', 100)) : null, field('Làm tròn tới', step)),
       h('p', { class: 'hint' }, `Điểm trắc nghiệm = số câu đúng chia ${key.count}, nhân điểm tối đa, rồi làm tròn. Đổi ở đây thì mọi bài được tính lại.`));
   }
 
@@ -284,7 +286,8 @@
     const who = h('span', { class: 'hint', id: 'review_name' });
     const picture = h('div', { class: 'sheet-view' });
     const stt = h('input', { class: 'input input--num', inputmode: 'numeric', autocomplete: 'off', value: draft.stt === null ? '' : String(draft.stt), oninput: () => { dirty = true; read_stt(); } });
-    const essay = key.essays ? h('input', { class: 'input input--num', inputmode: 'decimal', autocomplete: 'off', value: draft.essay === null ? '' : points(draft.essay), oninput: () => { dirty = true; const v = B.read_points(essay.value, exam.settings.max_essay); draft.essay = Number.isNaN(v) ? null : v; update(); } }) : null;
+    const written = T.bubble.written_name(key).toLowerCase();
+    const essay = written ? h('input', { class: 'input input--num', inputmode: 'decimal', autocomplete: 'off', value: draft.essay === null ? '' : points(draft.essay), oninput: () => { dirty = true; const v = B.read_points(essay.value, exam.settings.max_essay); draft.essay = Number.isNaN(v) ? null : v; update(); } }) : null;
     const read_stt = () => {
       const v = /^\d{1,3}$/.test(stt.value.trim()) ? Number(stt.value) : 0;
       draft.stt = v || null;
@@ -322,7 +325,7 @@
     const check = async () => {
       const open = draft.marks.findIndex((m) => m === null), points_bad = essay && Number.isNaN(B.read_points(essay.value, exam.settings.max_essay));
       const old = read_stt();
-      const problems = [draft.stt === null && `Chưa có số thứ tự (từ 1 đến ${B.MAX_STT}).`, open >= 0 && `Còn ${draft.marks.filter((m) => m === null).length} câu chưa chọn, bắt đầu từ câu ${open + 1}.`, points_bad && `Điểm tự luận phải từ 0 đến ${points(exam.settings.max_essay)}.`].filter(Boolean);
+      const problems = [draft.stt === null && `Chưa có số thứ tự (từ 1 đến ${B.MAX_STT}).`, open >= 0 && `Còn ${draft.marks.filter((m) => m === null).length} câu chưa chọn, bắt đầu từ câu ${open + 1}.`, points_bad && `Điểm ${written} phải từ 0 đến ${points(exam.settings.max_essay)}.`].filter(Boolean);
       if (problems.length) { errors.replaceChildren(alert_box('danger', problems.map((p) => h('p', null, p)))); errors.focus(); return false; }
       errors.replaceChildren();
       return !old || confirm_dialog('Thay bài đã có?', `Số ${draft.stt}${B.student_name(cls, draft.stt) ? ` (${B.student_name(cls, draft.stt)})` : ''} đã có bài ${B.score_paper(key, exam.settings, old).right}/${key.count} câu đúng. Nếu một em tô nhầm số thì chọn Không rồi sửa lại số thứ tự.`, 'Thay bài cũ');
@@ -331,7 +334,7 @@
     const body = [
       errors,
       h('div', { class: 'score', role: 'status' }, h('div', { class: 'score__main' }, caption, big), detail),
-      h('div', { class: 'inline' }, h('div', null, field('Số thứ tự', stt), who), essay && field(`Điểm tự luận (tối đa ${points(exam.settings.max_essay)})`, essay)),
+      h('div', { class: 'inline' }, h('div', null, field('Số thứ tự', stt), who), essay && field(`Điểm ${written} (tối đa ${points(exam.settings.max_essay)})`, essay)),
       doubts.length ? h('div', { class: 'doubts' }, alert_box('warn', `${doubts.length} câu tô không rõ, có khung tím trên ảnh. Nhìn phiếu rồi chọn lại.`), doubts.map((q) => h('div', null, answer_row(q, 'nghi'), draft.guesses[q] >= 0 && h('p', { class: 'hint' }, `Đậm nhất là ô ${T.LETTERS[draft.guesses[q]]}.`)))) : null,
       source ? picture : h('p', { class: 'hint' }, 'Bài này không lưu ảnh.'),
       h('details', { class: 'more' }, h('summary', null, 'Sửa đáp án từng câu'), h('div', { class: 'ans-list' }, draft.marks.map((_, q) => answer_row(q, 'sua')))),

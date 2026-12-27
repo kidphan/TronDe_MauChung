@@ -24,12 +24,14 @@ async function make_run(set, config = {}, template_bytes = null, values = T.samp
   return T.exporter.create_run({ name: 'Đợt thử', set, template: { name: 'phoi.docx', bytes: template_bytes || await T.samples.sample_template_docx() }, values, config: { ...base_config, ...config }, options });
 }
 
-/** Hai cau tu luan va cau co dinh trong file mau. */
-function check_sample_essays({ questions }) {
-  eq(questions.length, 14);
-  eq(questions.slice(12).map((q) => [q.kind, q.section, U.content_text(q.stem), U.content_text(q.guide), q.lines, q.options]), T.samples.SAMPLE_ESSAYS.map(([section, stem, guide, lines]) => ['essay', section, stem, guide, lines, []]));
+/** Cau dien tu, cau tu luan va cau co dinh trong file mau. */
+function check_sample_written({ questions }) {
+  eq(questions.length, 16);
+  eq(questions.slice(12, 14).map((q) => [q.kind, q.section, U.content_text(q.stem), q.options, q.correct]), T.samples.SAMPLE_FILLS.map(([section, stem]) => ['fill', section, stem, [], -1]));
+  eq(questions.slice(14).map((q) => [q.kind, q.section, U.content_text(q.stem), U.content_text(q.guide), q.lines, q.options]), T.samples.SAMPLE_ESSAYS.map(([section, stem, guide, lines]) => ['essay', section, stem, guide, lines, []]));
   eq(questions.map((q) => !!q.pin), questions.map((_, i) => i === 3));
 }
+const fill = (id, extra = {}) => ({ id, section: '', group: '', stem: content(`Điền ${id} là [từ ${id}].`), options: [], correct: -1, keep: 'none', kind: 'fill', ...extra });
 const essay = (id, extra = {}) => ({ id, section: '', group: '', stem: content(`Luận ${id}?`), options: [], correct: -1, keep: 'none', kind: 'essay', guide: content(`ý ${id}`), lines: 0, ...extra });
 
 /** Phoi mot doan than tuy y. */
@@ -52,9 +54,9 @@ test('zip: ghi roi doc lai, bat file hong', async () => {
   await throws(async () => { for (const e of T.zip.read_zip(broken).values()) { await T.zip.read_entry(e); } }, /hỏng|hợp lệ/);
 });
 
-test('excel: file mau doc lai du 14 cau, 25/12 khong bi doi', async () => {
+test('excel: file mau doc lai du 16 cau, 25/12 khong bi doi', async () => {
   const parsed = await T.exporter.import_questions(as_file(await T.samples.sample_questions_xlsx(), 'mau.xlsx'));
-  check_sample_essays(parsed);
+  check_sample_written(parsed);
   parsed.questions.slice(0, 12).forEach((q, i) => {
     const [section, , stem, options, answer] = T.samples.SAMPLE[i];
     eq([q.section, U.content_text(q.stem), texts(q), T.LETTERS[q.correct]], [section, stem, options, answer]);
@@ -179,6 +181,58 @@ test('excel: cot Co dinh, Loai, Goi y, So dong va loi thuong gap', async () => {
   eq((await read([['Chỉ tự luận', 'Tự luận']], ['Câu hỏi', 'Loại'])).questions[0].kind, 'essay');
 });
 
+test('van ban: cau dien tu, moi cach ghi cho trong va dap an', () => {
+  const read = (text) => T.parser.parse_text(text);
+  const stems = (parsed) => parsed.questions.map((q) => [q.kind || '', U.content_text(q.stem)]);
+  const one = (text) => { const p = read(text); return [p.questions[0].kind || '', U.content_text(p.questions[0].stem), errors_of(p).flat().length]; };
+  // Ngoac vuong; dong cham kem dap an; phan "Điền từ"; ghi chu gop
+  eq(one('Câu 1. [Điền từ] Chúa Giêsu sinh tại [ Bêlem ].'), ['fill', 'Chúa Giêsu sinh tại [ Bêlem ].', 0]);
+  eq(T.blank.answers_of(content('a [ Bêlem ] b [] c [Chúa  Cha]')), ['Bêlem', '', 'Chúa Cha']);
+  eq(one('Câu 1. [Điền khuyết, cố định số 2] [Đức Maria] là Mẹ Thiên Chúa.'), ['fill', '[Đức Maria] là Mẹ Thiên Chúa.', 0]);
+  eq(one('Câu 1 [Điền từ]. Nhân danh ....... và ______ và …………\nĐáp án: Cha; Con; Thánh Thần.'), ['fill', 'Nhân danh [Cha] và [Con] và [Thánh Thần]', 0]);
+  eq(one('Câu 1. [Điền từ vào chỗ trống] Nhân danh . . . . . và …\nĐáp án: 1. Cha 2. Con'), ['fill', 'Nhân danh [] và …', 1], 'dau … ngan canh dong cham dai khong phai cho trong, so tu khong khop');
+  eq(one('Câu 1. [Điền từ] Nhân danh (1).... và (2)....\nĐáp án:\n1. Cha\n2. Con'), ['fill', 'Nhân danh (1)[Cha] và (2)[Con]', 0]);
+  eq(one('Câu 1. [Điền từ] Ba nhân đức: ....., ....., .....\nĐáp án: tin, cậy, mến'), ['fill', 'Ba nhân đức: [tin], [cậy], [mến]', 0]);
+  eq(one('Câu 1. [Điền từ] Chúa sinh tại ...\nĐáp án: Bêlem, xứ Giuđê'), ['fill', 'Chúa sinh tại [Bêlem, xứ Giuđê]', 0]);
+  eq(one('Câu 1. [Điền từ] Chúa sinh tại ______. Amen.\nĐáp án: Bêlem'), ['fill', 'Chúa sinh tại [Bêlem]. Amen.', 0], 'dau cham cau sau gach duoi con nguyen');
+  eq(one('Câu 1. [Điền từ] Chúa sinh tại ......\nĐáp án: Bêlem; Giuđê')[2], 1, 'mot cho trong ma hai tu: bao loi, khong gop lam mot');
+  // Khong can ghi chu khi co dong cham dai va dap an la chu
+  eq(one('Câu 1. Chúa Giêsu sinh tại ...........\nĐáp án: Bêlem'), ['fill', 'Chúa Giêsu sinh tại [Bêlem]', 0]);
+  // Khong doan: thieu can cu thi van bao loi nhu cu
+  eq(one('Câu 1. Chúa Giêsu sinh tại ...........')[0], '');
+  eq(one('Câu 1. Theo em... vì sao?\nĐáp án: tuỳ bài')[0], '', 'dau ba cham trong cau van khong bien thanh cho trong');
+  eq(one('Câu 1. Chúa sinh tại [Bêlem].')[0], '');
+  eq(one('Câu 1. Chúa sinh tại ........\na) Nadarét\nb) Bêlem\nĐáp án: b')[0], '');
+  // Co dap an A, B thi la trac nghiem, du nam trong phan "Điền từ" hay co ghi chu
+  const choice = read('PHẦN I. ĐIỀN TỪ\nCâu 1. Chúa sinh tại ........\nA. Nadarét\n*B. Bêlem\nCâu 2. [Điền từ] Mẹ Người là ......\tA. Anna\t*B. Maria\nCâu 3. Cha nuôi là [Giuse].');
+  eq(choice.questions.map((q) => [q.kind || '', q.options.length, q.correct]), [['', 2, 1], ['', 2, 1], ['fill', 0, -1]]);
+  eq([errors_of(choice).flat(), choice.notes], [[], []]);
+  // Phan danh so tron; cau co y nho danh so; phan tu luan co dong cham van la tu luan
+  const numbered = read('PHẦN II. ĐIỀN VÀO CHỖ TRỐNG\n1. Chúa sinh tại .....\nĐáp án: Bêlem\n2. Mẹ Người là [Maria]\nCâu 3. Điền tiếp:\n1. Chúa [Cha]\n2. Chúa [Con]\nPHẦN III. TỰ LUẬN\nCâu 4. Em hứa sẽ ..........\nĐáp án: tuỳ em');
+  eq(stems(numbered), [['fill', 'Chúa sinh tại [Bêlem]'], ['fill', 'Mẹ Người là [Maria]'], ['fill', 'Điền tiếp:\n1. Chúa [Cha]\n2. Chúa [Con]'], ['essay', 'Em hứa sẽ ..........']]);
+  eq([errors_of(numbered).flat(), numbered.notes], [[], []]);
+  const messages = (text) => { const [c] = T.parser.check_questions(read(text).questions); return [c.errors.join(' '), c.warnings.join(' ')]; };
+  ok(/có 2 chỗ trống nhưng đáp án/i.test(messages('Câu 1. [Điền từ] ..... và .....\nĐáp án: Cha; Con; Thánh Thần')[0]));
+  ok(/Chưa có chỗ trống/.test(messages('Câu 1. [Điền từ] Không có gì để điền.')[0]));
+  ok(/Chỗ trống thứ 2 chưa ghi đáp án/.test(messages('Câu 1. [Điền từ] [Cha] và ......')[1]));
+  ok(/dòng đáp án bị bỏ qua/.test(messages('Câu 1. [Điền từ] [Cha] và [Con]\nĐáp án: Cha; Con')[1]));
+  ok(/số dòng kẻ chỉ dùng/i.test(messages('Câu 1. [Điền từ, 3 dòng] [Cha]')[0]));
+  // Cho trong nam vat qua nhieu dinh dang, giu dinh dang cua chu xung quanh
+  const mixed = T.parser.parse_paragraphs([[{ text: 'Câu 1. [Điền từ] ' }, { text: 'Chúa', bold: true }, { text: ' là [Đấng ' }, { text: 'Cứu', italic: true }, { text: ' Thế].' }]]).questions[0];
+  eq(T.blank.answers_of(mixed.stem), ['Đấng Cứu Thế']);
+  eq(T.blank.printed(mixed.stem, 5), [[{ text: 'Chúa', bold: true }, { text: ' là ......' }]]);
+});
+
+test('excel: cau dien tu trong cot Loai, trong phan, va cau trac nghiem co cho trong', async () => {
+  const head = ['Câu hỏi', 'A', 'B', 'Đáp án đúng', 'Phần', 'Loại'];
+  const parsed = await T.exporter.import_questions(as_file(await T.xlsx.write_xlsx([{ name: 'S', rows: [head,
+    ['Sinh tại [Bêlem]', '', '', '', '', 'Điền từ'], ['Nhân danh ..... và .....', '', '', 'Cha; Con', '', 'điền khuyết'], ['Mẹ là ......', '', '', 'Maria', 'PHẦN ĐIỀN TỪ', ''],
+    ['Cha nuôi là ........', '', '', 'Giuse', '', ''], ['Sinh tại ......', 'Nadarét', 'Bêlem', 'B', '', 'Điền từ'], ['..... và .....', '', '', 'một', '', 'Điền từ'],
+  ] }]), 'x.xlsx'));
+  eq(parsed.questions.map((q) => [q.kind || '', U.content_text(q.stem), q.correct]), [['fill', 'Sinh tại [Bêlem]', -1], ['fill', 'Nhân danh [Cha] và [Con]', -1], ['fill', 'Mẹ là [Maria]', -1], ['fill', 'Cha nuôi là [Giuse]', -1], ['', 'Sinh tại ......', 1], ['fill', '[] và []', -1]]);
+  eq(errors_of(parsed).map((e) => e.length), [0, 0, 0, 0, 0, 1]);
+});
+
 test('giu cho dap an nhac toi dap an khac', () => {
   const keep = (...o) => T.parser.detect_keep(o.map(content));
   eq(keep('x', 'y', 'z', 'Tất cả các ý trên'), 'last');
@@ -195,7 +249,7 @@ test('giu cho dap an nhac toi dap an khac', () => {
 
 test('word: file mau doc lai du, dap an gach chan khong lot vao noi dung', async () => {
   const parsed = await T.exporter.import_questions(as_file(await T.samples.sample_questions_docx(), 'mau.docx'));
-  check_sample_essays(parsed);
+  check_sample_written(parsed);
   parsed.questions.slice(0, 12).forEach((q, i) => {
     const [section, , stem, options, answer] = T.samples.SAMPLE[i];
     eq([q.section, U.content_text(q.stem), texts(q), T.LETTERS[q.correct]], [section, stem, options, answer]);
@@ -308,17 +362,18 @@ test('tron: rut dung so cau, khong xe nhom, bao loi khi khong ghep duoc', async 
   await throws(() => T.mixer.mix_exams(make_questions(2), { ...base_config, shuffle_options: false }), /Chỉ tạo được 2 mã đề/);
 });
 
-test('tron: 500 bo co cau co dinh, co dinh theo so, nhom, tu luan', () => {
+test('tron: 650 bo co cau co dinh, co dinh theo so, nhom, dien tu, tu luan', () => {
   const random = T.mixer.make_random('co-dinh');
   let made = 0, placed = 0;
   const reasons = {};
-  for (let round = 0; round < 500; round++) {
+  for (let round = 0; round < 650; round++) {
     const n = 6 + random.below(30);
     const questions = Array.from({ length: n }, (_, i) => {
       const section = ['', 'I'][random.below(2)];
       const base = { id: `q${i}`, section, group: random.below(4) === 0 ? `g${section}${random.below(3)}` : '' };
       const pin = random.below(8) === 0 ? { pin: true } : random.below(10) === 0 ? { pin: true, place: 1 + random.below(n) } : {};
-      return random.below(5) === 0 ? essay(base.id, { ...base, ...pin }) : { ...make_questions(1)[0], ...base, ...pin, stem: content(`h${i}`), correct: random.below(4) };
+      const kind = random.below(6);
+      return kind < 2 ? [essay, fill][kind](base.id, { ...base, ...pin }) : { ...make_questions(1)[0], ...base, ...pin, stem: content(`h${i}`), correct: random.below(4) };
     });
     const sections = T.mixer.split_sections(questions);
     const counts = {};
@@ -340,11 +395,11 @@ test('tron: 500 bo co cau co dinh, co dinh theo so, nhom, tu luan', () => {
         if (q.pin) { ok(ids.includes(q.id), 'thieu cau co dinh'); }
         if (q.place) { placed++; ok(ids[q.place - 1] === q.id, `cau co dinh so ${q.place} sai cho`); }
       }
-      const kinds = items.map((i) => (i.question.kind === 'essay' ? 'L' : 'T')).join('');
-      ok(/^T*L*$/.test(kinds), `tu luan phai o cuoi: ${kinds}`);
+      const kinds = items.map((i) => ({ essay: 'L', fill: 'D' })[i.question.kind] || 'T').join('');
+      ok(/^T*D*L*$/.test(kinds), `thu tu trac nghiem, dien tu, tu luan: ${kinds}`);
       items.forEach((item, at) => {
         const { group, section, kind } = item.question;
-        if (item.question.kind === 'essay') { eq([item.order, item.answer], [[], -1]); } else { ok(item.order[item.answer] === item.question.correct, 'sai dap an'); }
+        if (item.question.kind) { eq([item.order, item.answer], [[], -1]); } else { ok(item.order[item.answer] === item.question.correct, 'sai dap an'); }
         if (!group) { return; }
         const members = questions.filter((x) => x.group === group && x.section === section && x.kind === kind).map((x) => x.id);
         const k = members.indexOf(item.question.id);
@@ -502,8 +557,47 @@ test('xuat: cau tu luan nam cuoi, dong ke, phieu tra loi va bang dap an chi gom 
   eq(T.exporter.run_exams(saved).map((e) => e.sections.map((x) => x.kind)), [['choice', 'essay'], ['choice', 'essay']]);
 });
 
-test('luu tru: sao luu va khoi phuc giu cau co dinh, tu luan; dot tron cu khong co truong moi van mo duoc', async () => {
-  const set = { id: 's1', updated_at: 'x', ...make_set([essay('L1', { lines: 5, pin: true, place: 4 }), ...make_questions(3, (i) => (i === 1 ? { pin: true } : {}))]) };
+test('xuat: cau dien tu in dong cham, khong lo dap an, dap an nam o sheet rieng', async () => {
+  const long = 'một cụm từ dài hơn mười sáu chữ';
+  const set = make_set([essay('L1'), fill('D1', { stem: [...content('Nhân danh [Cha] và [Con][Thánh Thần].'), ...content('Ý hai: [Amen]')] }), fill('D2', { stem: [[{ text: 'Đậm ', bold: true }, { text: `[${long}] hết` }]] }), ...make_questions(6)]);
+  const body = para('{{Số câu}}/{{Số câu trắc nghiệm}}/{{Số câu điền từ}}/{{Số câu tự luận}} {{Mã đề}}') + para('{{Câu hỏi}}') + para('{{Bảng đáp án}}');
+  const { run, exams } = await make_run(set, { codes: ['101', '102'] }, await template_of(body));
+  eq(T.mixer.describe_size(exams[0]), '9 câu (6 trắc nghiệm, 2 điền từ, 1 tự luận)');
+  const template = await T.exporter.open_run_template(run), out = await T.exporter.build_exam(run, exams[0], template);
+  const xml = await part_text(out, 'word/document.xml'), doc = U.parse_xml(xml, 'x');
+  const lines = Array.from(doc.getElementsByTagName('w:p')).map((p) => p.textContent);
+  eq(lines[0], '9/6/2/1 101');
+  const at = (text) => lines.findIndex((l) => l === text);
+  ok(at('ĐIỀN TỪ') > 0 && at('TỰ LUẬN') > at('ĐIỀN TỪ'), 'hai phan co tieu de rieng, dien tu truoc tu luan');
+  const dots = (n) => '.'.repeat(n);
+  ok(lines.some((l) => l.endsWith(`Nhân danh ${dots(62)} và ${dots(62)} ${dots(63)}`)) && lines.includes(`Ý hai: ${dots(62)}`), 'moi cho trong mot dong cham dai bang nhau');
+  ok(lines.some((l) => l.endsWith(`Đậm ${dots(100)} hết`)), 'dap an dai thi dong cham dai hon');
+  ok(!/Cha|Thánh Thần|Amen|cụm từ dài|[[\]]/.test(lines.join('')), 'khong lo dap an');
+  eq((xml.match(/w:line="360"/g) || []).length, 3, 'gian dong cho viet tay');
+  const sheets = await T.xlsx.read_xlsx(await T.exporter.build_answer_key(run, exams));
+  const plain = (sheet) => sheet.rows.map((r) => r.cells.map((c) => (c ? c.runs.map((x) => x.text).join('') : '')));
+  eq(plain(sheets[1])[0], ['Mã đề', 'Câu', 'Câu hỏi', 'Từ cần điền']);
+  eq(plain(sheets[1]).slice(1).map((r) => [r[0], r[1]]), [['101', '7'], ['101', '8'], ['102', '7'], ['102', '8']]);
+  eq(new Set(plain(sheets[1]).slice(1).map((r) => r[3])), new Set(['1. Cha; 2. Con; 3. Thánh Thần; 4. Amen', long]));
+  eq(plain(sheets[2])[0][3], 'Gợi ý chấm');
+  eq(plain(sheets[4]).slice(1, 4).map((r) => r[3]), ['ý L1', '1. Cha; 2. Con; 3. Thánh Thần; 4. Amen', long]);
+  // Doc nguoc bat duoc file con sot dap an hoac thieu cho trong
+  const tamper = async (change) => T.zip.write_zip(await Promise.all([...T.zip.read_zip(out)].map(async ([name, e]) => ({ name, data: name === 'word/document.xml' ? change(xml) : await T.zip.read_entry(e) }))));
+  await throws(async () => T.template.verify_exam(await tamper((x) => x.replace(dots(100), `[${long}]`)), exams[0], run.set, true), /khác bản gốc/);
+  const real = T.blank.printed;
+  try { T.blank.printed = (c) => c; await throws(async () => T.exporter.build_exam(run, exams[0], template), /sai chỗ trống/); } finally { T.blank.printed = real; }
+
+  const only = await make_run(make_set([fill('D1'), fill('D2'), fill('D3')]), { codes: ['1', '2'] }, await template_of(body));
+  eq(T.mixer.describe_size(only.exams[0]), '3 câu điền từ');
+  ok(!(await part_text(await T.exporter.build_exam(only.run, only.exams[0], await T.exporter.open_run_template(only.run)), 'word/document.xml')).includes('ĐIỀN TỪ'), 'de chi co dien tu: khong can tieu de phan');
+  eq(T.exporter.sheet_problem_of([fill(1), essay(2)], {}).slice(0, 27), 'Đề không có câu trắc nghiệm');
+  const shared = make_set([fill('D1', { section: 'II' }), essay('L1', { section: 'II' }), ...make_questions(2, () => ({ section: 'II' }))]);
+  const parts = T.mixer.split_sections(shared.questions);
+  eq(parts.map((s) => T.mixer.section_title(s, parts)), ['II', 'II (điền từ)', 'II (tự luận)']);
+});
+
+test('luu tru: sao luu va khoi phuc giu cau co dinh, dien tu, tu luan; dot tron cu khong co truong moi van mo duoc', async () => {
+  const set = { id: 's1', updated_at: 'x', ...make_set([essay('L1', { lines: 5, pin: true, place: 5 }), fill('D1', { pin: true }), ...make_questions(3, (i) => (i === 1 ? { pin: true } : {}))]) };
   const { run } = await make_run(set, { codes: ['1'] });
   await T.store.put('sets', set);
   await T.store.put('runs', run);
@@ -513,6 +607,7 @@ test('luu tru: sao luu va khoi phuc giu cau co dinh, tu luan; dot tron cu khong 
   await T.store.import_backup(text);
   const [back] = await T.store.all('sets');
   eq(back.questions.map((q) => [q.kind || '', !!q.pin, q.place || 0, q.lines || 0, U.content_text(q.guide)]), set.questions.map((q) => [q.kind || '', !!q.pin, q.place || 0, q.lines || 0, U.content_text(q.guide)]));
+  eq(U.content_text(back.questions[1].stem), 'Điền D1 là [từ D1].');
   eq((await T.store.all('runs'))[0].layout, run.layout);
   const old = (await make_run(make_set(make_questions(8, (i) => ({ section: i < 4 ? 'I' : 'II' }))))).run;
   for (const e of old.layout) { for (const s of e.sections) { delete s.kind; } }
@@ -559,7 +654,7 @@ test('xuat: ZIP tu bo mau, bang dap an khop voi chu trong tung de', async () => 
   for (let c = 1; c < key[0].length; c++) {
     // Doc de bang chinh bo tach cau hoi, tra dap an dung theo noi dung cau trong bo mau goc
     const exam = T.parser.parse_paragraphs((await T.docx_reader.read_docx(await T.zip.read_entry(zip.get(`De_${key[0][c].replace('Mã ', '')}.docx`)))).paragraphs);
-    eq([exam.questions.length, exam.questions.filter(T.mixer.is_essay).length], [14, 2]);
+    eq([exam.questions.length, exam.questions.filter(T.mixer.is_fill).length, exam.questions.filter(T.mixer.is_essay).length], [16, 2, 2]);
     exam.questions.slice(0, 12).forEach((q, i) => {
       const lines = U.content_text(q.stem).split('\n');
       eq(texts(q)[T.LETTERS.indexOf(key[i + 1][c])].split('\n')[0], truth.get(lines[0]), `ma ${key[0][c]} cau ${i + 1}`);
@@ -601,10 +696,11 @@ test('phieu to: bo cuc khong chong nhau, khong ra khoi khung, moi so cau va so d
 test('dap an trong lien ket: goi roi mo ra dung y nguyen, hong mot ky tu la tu choi', async () => {
   const random = P.make_random(77);
   for (let i = 0; i < 60; i++) {
-    const key = P.make_key(random, { count: 1 + random.int(50), options: 1 + random.int(T.MAX_OPTIONS), codes: 1 + random.int(100), name: i % 2 ? 'Kỳ thi đặc biệt 😀 '.repeat(12) : 'Giáo lý', essays: random.int(4) });
+    const key = P.make_key(random, { count: 1 + random.int(50), options: 1 + random.int(T.MAX_OPTIONS), codes: 1 + random.int(100), name: i % 2 ? 'Kỳ thi đặc biệt 😀 '.repeat(12) : 'Giáo lý', essays: random.int(4), fills: random.int(4) });
     const text = T.bubble.pack_key(key), back = T.bubble.unpack_key(text);
     ok(/^[A-Za-z0-9_-]+$/.test(text), 'chi gom ky tu an toan trong dia chi');
-    eq([back.codes, back.answers, back.options, back.essays, back.tag], [key.codes, key.answers, key.options, key.essays, key.tag]);
+    eq([back.codes, back.answers, back.options, back.essays, back.fills, back.tag], [key.codes, key.answers, key.options, key.essays, key.fills, key.tag]);
+    eq(U.base64_to_bytes(text.slice(0, 4).replace(/-/g, '+').replace(/_/g, '/'))[0], key.fills ? 2 : 1, 'de khong co cau dien tu: lien ket giong het ban cu');
     ok(key.name.startsWith(back.name) && back.name.length > 5, 'ten ky thi');
     const at = random.int(text.length - 1), broken = text.slice(0, at) + (text[at] === 'A' ? 'B' : 'A') + text.slice(at + 1);
     await throws(() => T.bubble.unpack_key(broken), /thiếu hoặc bị hỏng/);
@@ -682,6 +778,8 @@ test('so diem: tinh diem, doc diem go tay, danh sach ten', () => {
   eq([0.01, 0.1, 0.25, 0.5].map((step) => B.score_paper(key, { ...settings, step }, paper([0, -1, 0])).total), [3.33, 3.3, 3.25, 3.5]);
   const mixed = { ...key, essays: 2 };
   eq([B.score_paper(mixed, { max_choice: 7, max_essay: 3, step: 0.1 }, paper([0, 1, 2])).total, B.score_paper(mixed, { max_choice: 7, max_essay: 3, step: 0.1 }, paper([0, 1, 2], 0, 2.25)).total], [null, 9.25]);
+  eq([[0, 0], [2, 0], [0, 2], [1, 1]].map(([essays, fills]) => T.bubble.written_name({ essays, fills })), ['', 'Tự luận', 'Điền từ', 'Phần viết']);
+  eq(B.score_paper({ ...key, fills: 1 }, settings, paper([0, 1, 2])).total, null, 'co cau dien tu ma chua nhap diem: chua co tong');
   eq(['8,25', ' 0 ', '10', ''].map((s) => B.read_points(s, 10)), [8.25, 0, 10, null]);
   ok(['10,5', '-1', 'abc', '1,234', '1e1'].every((s) => Number.isNaN(B.read_points(s, 10))), 'diem go sai bi tu choi');
   eq(B.read_students('1. An\n2) Bình\n3\tCúc\n\n'), ['An', 'Bình', 'Cúc']);

@@ -16,7 +16,10 @@ Công cụ web rời, chạy hoàn toàn trong trình duyệt. Đọc `README.md
 - Nội dung = mảng đoạn; đoạn = mảng mẩu `{text, bold?, italic?, underline?, sup?, sub?}`, `{image, width, height}` hoặc `{unsupported}`.
 - Câu cố định: `pin: true`; giữ số thứ tự thì thêm `place: N` (số trong đề in ra, từ 1). Không dùng tới thì không ghi trường này.
 - Câu tự luận: `kind: 'essay'`, `options: []`, `correct: -1`, thêm `guide` (nội dung) và `lines`. Câu trắc nghiệm không có `kind`. Trong đề, mục tự luận có `answer: -1` và luôn đứng sau mọi câu trắc nghiệm, nên phiếu trả lời đánh số liền từ 1.
-- `config.counts` khoá theo `section.key` của `split_sections`, không theo tên phần: phần tự luận có khoá riêng.
+- Câu điền từ: `kind: 'fill'`, đáp án nằm ngay trong `stem` dạng `[từ]`, `[]` là chưa ghi. Mọi chỗ in ra đề phải đi qua `T.blank.printed`, nếu không sẽ lộ đáp án; `verify_exam` đếm lại dòng chấm bằng cách khác. Có đáp án A, B thì luôn là trắc nghiệm, dù nằm trong phần "Điền từ".
+- Thứ tự trong đề: trắc nghiệm, điền từ, tự luận (`KINDS` trong `exam_mixer.js`).
+- Liên kết chấm: byte đầu là 1, chỉ là 2 khi đề có câu điền từ. Giữ đọc được cả hai vì phiếu cũ đã in.
+- `config.counts` khoá theo `section.key` của `split_sections`, không theo tên phần: phần điền từ, tự luận có khoá riêng.
 - `question.review` là lỗi ghi nhận lúc nhập, chặn trộn cho tới khi người dùng mở câu và lưu.
 - Đợt trộn lưu `layout` (thứ tự thật), không tính lại từ seed. Sửa thuật toán không làm đổi đề cũ, nhưng làm hỏng "Mã trộn lại": test GOLDEN sẽ báo.
 

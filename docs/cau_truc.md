@@ -9,6 +9,7 @@ Hai trang: `index.html` để soạn và trộn đề, `cham.html` để chấm.
 | `../../cau_hinh.js` | Tên đơn vị và thông tin điền sẵn của phôi mẫu |
 | `core_util.js` | Hàm chung, kiểu nội dung có định dạng |
 | `zip_file.js`, `xlsx_file.js`, `docx_reader.js` | Đọc và ghi ZIP, Excel, đọc Word |
+| `fill_blank.js` | Câu điền từ: tìm chỗ trống, tách đáp án, dạng in ra đề |
 | `question_parser.js` | Tách câu hỏi, đáp án, phần, đoạn dẫn; báo lỗi từng câu |
 | `exam_mixer.js` | Thuật toán trộn |
 | `docx_template.js` | Đọc phôi, đổ đề vào phôi, đọc lại để đối chiếu |

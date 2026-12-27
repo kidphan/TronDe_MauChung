@@ -20,6 +20,8 @@
   const SHEET_NAME = 'Phieu to';
   const MIN_SHEET_MM = 120; // hep hon thi o to qua nho, dien thoai kho doc
   const BOOKMARK = '_td_c';
+  /** Dong co cho trong: gian 1,5 de du cho viet tay; canh trai vi dong cham dai lam chu bi keo gian khi canh deu. */
+  const FILL_LINE = { jc: 'left', props: { spacing: '<w:spacing w:before="60" w:after="60" w:line="360" w:lineRule="auto"/>' } };
 
   /** O web tu dien. Nguoi dung viet co dau hay khong dau deu nhan. */
   const AUTO_FIELDS = {
@@ -27,6 +29,7 @@
     cau_hoi: ['cau_hoi', 'cac_cau_hoi', 'danh_sach_cau_hoi', 'noi_dung_de'],
     so_cau: ['so_cau', 'so_cau_hoi', 'tong_so_cau'],
     so_cau_trac_nghiem: ['so_cau_trac_nghiem'],
+    so_cau_dien_tu: ['so_cau_dien_tu'],
     so_cau_tu_luan: ['so_cau_tu_luan'],
     phieu_tra_loi: ['phieu_tra_loi', 'bang_tra_loi'],
     phieu_to: ['phieu_to', 'phieu_to_trac_nghiem', 'phieu_cham'],
@@ -302,10 +305,12 @@
         }
         for (const item of unit.items) {
           number++;
-          const { stem, lines } = item.question;
-          const essay = T.mixer.is_essay(item.question);
-          stem.forEach((p, i) => paragraph(i === 0 ? [text(`Câu ${number}.`, { bold: true }), text(' '), ...body(p)] : body(p), { keep_next: !essay || lines > 0 || i < stem.length - 1, mark: number }));
-          if (essay) { add_lines(lines || 0); } else { add_options(item, number); }
+          const kind = T.mixer.kind_of(item.question), fill = kind === 'fill';
+          const stem = fill ? T.blank.printed(item.question.stem) : item.question.stem;
+          const lines = kind === 'essay' ? item.question.lines || 0 : 0;
+          const more = kind === 'choice' || lines > 0; // con dap an hoac dong ke di lien ben duoi
+          stem.forEach((p, i) => paragraph(i === 0 ? [text(`Câu ${number}.`, { bold: true }), text(' '), ...body(p)] : body(p), { keep_next: more || i < stem.length - 1, mark: number, ...(fill ? FILL_LINE : {}) }));
+          if (kind === 'choice') { add_options(item, number); } else { add_lines(lines); }
         }
       }
     }
@@ -404,7 +409,8 @@
   async function render_exam(template, { exam, set, values, options, sheet = null }) {
     // Cau trac nghiem luon dung truoc nen danh so lien tu 1; phieu tra loi va bang dap an chi gom cac cau nay
     const letters = T.mixer.choice_items(exam).map((i) => T.LETTERS[i.answer]);
-    const auto = { ma_de: exam.code, so_cau: String(exam.items.length), so_cau_trac_nghiem: String(letters.length), so_cau_tu_luan: String(exam.items.length - letters.length) };
+    const count_of = (test) => String(exam.items.filter((i) => test(i.question)).length);
+    const auto = { ma_de: exam.code, so_cau: String(exam.items.length), so_cau_trac_nghiem: String(letters.length), so_cau_dien_tu: count_of(T.mixer.is_fill), so_cau_tu_luan: count_of(T.mixer.is_essay) };
     const value_of = (key) => {
       const name = AUTO_BY_KEY.get(key);
       if (name) { return BLOCK_FIELDS.has(name) ? null : auto[name]; }
@@ -539,10 +545,16 @@
     const originals = new Map(set.questions.map((item) => [item.id, item]));
     exam.items.forEach((item, i) => {
       const original = originals.get(item.question.id);
-      const expected = squash(`Câu ${i + 1}. ${content_text(original.stem)} ${item.order.map((k, j) => `${T.LETTERS[j]}. ${content_text(original.options[k])}`).join(' ')}`);
+      const fill = T.mixer.is_fill(original);
+      const expected = squash(`Câu ${i + 1}. ${content_text(fill ? T.blank.printed(original.stem) : original.stem)} ${item.order.map((k, j) => `${T.LETTERS[j]}. ${content_text(original.options[k])}`).join(' ')}`);
       const actual = squash(texts.get(i + 1) || '');
       if (actual !== expected) { fail(`câu ${i + 1} khác bản gốc`); }
-      if (T.mixer.is_essay(original)) { return; }
+      if (fill) {
+        // Dem lai bang cach khac voi luc in: du so cho trong va khong con dap an trong ngoac
+        const blanks = content_text(original.stem).split('[ảnh]').join('').match(/\[[^[\]]*\]/g) || [], clean = actual.split('[ảnh]').join('');
+        if (!blanks.length || (clean.match(/\.{20,}/g) || []).length !== blanks.length || blanks.some((b) => clean.includes(b))) { fail(`câu ${i + 1} sai chỗ trống`); }
+      }
+      if (T.mixer.kind_of(original) !== 'choice') { return; }
       const letter = T.LETTERS[item.answer];
       if (!actual.includes(squash(`${letter}. ${content_text(original.options[original.correct])}`))) { fail(`câu ${i + 1} sai đáp án đúng`); }
     });

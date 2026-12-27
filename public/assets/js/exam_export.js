@@ -33,8 +33,8 @@
 
   /** Ly do bo cau hoi voi so cau da chon khong in duoc phieu to; '' = in duoc. */
   function sheet_problem_of(questions, counts = {}) {
-    const choice = questions.filter((q) => !T.mixer.is_essay(q));
-    const count = T.mixer.split_sections(questions).filter((s) => s.kind !== 'essay').reduce((n, s) => n + (counts[s.key] === undefined ? s.total : counts[s.key] || 0), 0);
+    const choice = questions.filter((q) => T.mixer.kind_of(q) === 'choice');
+    const count = T.mixer.split_sections(questions).filter((s) => s.kind === 'choice').reduce((n, s) => n + (counts[s.key] === undefined ? s.total : counts[s.key] || 0), 0);
     return T.bubble.sheet_problem(count, Math.max(2, ...choice.map((q) => q.options.length)));
   }
 
@@ -101,18 +101,21 @@
     const widths = [8, ...exams.map(() => 10)];
     const freeze = { row: 1, col: 1 };
     const created = new Date(run.created_at).toLocaleString('vi-VN');
-    const essays = exams.flatMap((e) => e.items.flatMap((item, i) => (T.mixer.is_essay(item.question) ? [[e.code, i + 1, content_text(item.question.stem), content_text(item.question.guide)]] : [])));
+    const { is_essay, is_fill } = T.mixer;
+    // Cau dien tu: cot cau hoi in dong cham ngan, dap an nam cot rieng
+    const stem_text = (q) => content_text(is_fill(q) ? T.blank.printed(q.stem, 8) : q.stem);
+    const answer_of = (q) => (is_fill(q) ? T.blank.answer_text(q.stem) : content_text(is_essay(q) ? q.guide : q.options[q.correct]));
+    const written = (test) => exams.flatMap((e) => e.items.flatMap(({ question: q }, i) => (test(q) ? [[{ value: e.code, style: 'strong' }, { value: i + 1, style: 'center' }, { value: stem_text(q), style: 'text' }, { value: answer_of(q), style: 'text' }]] : [])));
+    const written_sheet = (name, title, rows) => (rows.length ? [{ name, rows: [['Mã đề', 'Câu', 'Câu hỏi', title].map(head), ...rows], widths: [10, 8, 60, 60], freeze: { row: 1, col: 0 } }] : []);
+    const essays = written(is_essay);
     return T.xlsx.write_xlsx([
       ...(T.mixer.choice_items(exams[0]).length ? [{ name: 'Dap an', rows: table((i) => T.LETTERS[i.answer], T.mixer.choice_items), widths, freeze }] : []),
-      ...(essays.length ? [{
-        name: 'Tu luan',
-        rows: [['Mã đề', 'Câu', 'Câu hỏi', 'Gợi ý chấm'].map(head), ...essays.map(([code, number, stem, guide]) => [{ value: code, style: 'strong' }, { value: number, style: 'center' }, { value: stem, style: 'text' }, { value: guide, style: 'text' }])],
-        widths: [10, 8, 60, 60], freeze: { row: 1, col: 0 },
-      }] : []),
+      ...written_sheet('Dien tu', 'Từ cần điền', written(is_fill)),
+      ...written_sheet('Tu luan', 'Gợi ý chấm', essays),
       { name: 'So cau goc', rows: table((i) => numbers.get(i.question.id), (e) => e.items), widths, freeze },
       {
         name: 'Bo cau hoi',
-        rows: [['STT', 'Phần', 'Câu hỏi', essays.length ? 'Đáp án đúng, gợi ý chấm' : 'Đáp án đúng'].map(head), ...run.set.questions.map((q, i) => [i + 1, q.section, content_text(q.stem), content_text(T.mixer.is_essay(q) ? q.guide : q.options[q.correct])].map((value) => ({ value, style: 'text' })))],
+        rows: [['STT', 'Phần', 'Câu hỏi', essays.length ? 'Đáp án đúng, gợi ý chấm' : 'Đáp án đúng'].map(head), ...run.set.questions.map((q, i) => [i + 1, q.section, stem_text(q), answer_of(q)].map((value) => ({ value, style: 'text' })))],
         widths: [6, 24, 70, 40], freeze: { row: 1, col: 0 },
       },
       {
